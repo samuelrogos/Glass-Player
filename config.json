@@ -14,9 +14,7 @@
       "ready to go|puresnow": 1000,
       "the grinch|trippie redd": 250,
       "death by mp3|slayr": 1000,
-      "chiltern firehouse .|fakemink": 750,
       "skin|2hollis": 1000,
-      "rare creature|ken carson": 1000,
       "bbyangl|prettifun": 1000,
       "for da flex|osamason": 1000,
       "your face|wisp": 1000
@@ -68,7 +66,9 @@
   },
   "library": {
     "locals_in_liked": true,
-    "music_folders": []
+    "music_folders": [
+      "~/Music"
+    ]
   },
   "fullscreen": {
     "mode": "ambient",
