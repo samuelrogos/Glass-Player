@@ -1,0 +1,42 @@
+#!/bin/sh
+# Glass Player launcher.
+#
+# Finds the app files and runs them with the system Python (the one pacman gave PyGObject and
+# GTK4), whatever python happens to be first on PATH. The installer fills in the two lines
+# below; running this straight from an unpacked source folder works as well.
+#
+# To use a different Python: GLASS_PLAYER_PYTHON=/path/to/python glass-player
+
+APP_HOME="@APP_HOME@"
+PYTHON="@PYTHON@"
+
+here=$(dirname -- "$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")")
+
+app=
+for dir in "${GLASS_PLAYER_HOME:-}" "$APP_HOME" "$here/.."; do
+    if [ -n "$dir" ] && [ -f "$dir/glass_player/__main__.py" ]; then
+        app=$dir
+        break
+    fi
+done
+if [ -z "$app" ]; then
+    echo "glass-player: can't find its files (looked in $APP_HOME and next to $0)." >&2
+    exit 127
+fi
+
+py=
+for cand in "${GLASS_PLAYER_PYTHON:-}" "$PYTHON" /usr/bin/python3; do
+    if [ -n "$cand" ] && [ -x "$cand" ]; then
+        py=$cand
+        break
+    fi
+done
+if [ -z "$py" ]; then
+    py=$(command -v python3) || { echo "glass-player: python3 not found." >&2; exit 127; }
+fi
+
+# Don't let the folder you happen to be in shadow the app (Python 3.11+).
+PYTHONSAFEPATH=1
+PYTHONPATH="$app${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONSAFEPATH PYTHONPATH
+exec "$py" -m glass_player "$@"

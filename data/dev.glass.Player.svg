@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#3f4252"/>
+      <stop offset="0.52" stop-color="#272934"/>
+      <stop offset="1" stop-color="#171821"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="30%" cy="18%" r="70%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="note" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cfd5e8"/>
+    </linearGradient>
+    <clipPath id="clip"><rect x="8" y="8" width="112" height="112" rx="28"/></clipPath>
+    <filter id="soft" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+
+  <!-- soft shadow -->
+  <rect x="12" y="16" width="104" height="104" rx="26" fill="#09090f" opacity="0.48" filter="url(#soft)"/>
+
+  <!-- dark glass tile -->
+  <g clip-path="url(#clip)">
+    <rect x="8" y="8" width="112" height="112" fill="url(#tile)"/>
+    <rect x="8" y="8" width="112" height="112" fill="url(#sheen)"/>
+  </g>
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="27.25" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
+
+  <!-- two music notes (Phosphor "music-notes", MIT), scaled from its 256 grid -->
+  <g transform="translate(30 30) scale(0.28)" fill="#000000" fill-opacity="0.35" filter="url(#soft)">
+    <path d="M212.92,17.69a8,8,0,0,0-6.86-1.45l-128,32A8,8,0,0,0,72,56V166.08A36,36,0,1,0,88,196V110.25l112-28v51.83A36,36,0,1,0,216,164V24A8,8,0,0,0,212.92,17.69ZM52,216a20,20,0,1,1,20-20A20,20,0,0,1,52,216ZM88,93.75V62.25l112-28v31.5ZM180,184a20,20,0,1,1,20-20A20,20,0,0,1,180,184Z"/>
+  </g>
+  <g transform="translate(29 28) scale(0.28)" fill="url(#note)">
+    <path d="M212.92,17.69a8,8,0,0,0-6.86-1.45l-128,32A8,8,0,0,0,72,56V166.08A36,36,0,1,0,88,196V110.25l112-28v51.83A36,36,0,1,0,216,164V24A8,8,0,0,0,212.92,17.69ZM52,216a20,20,0,1,1,20-20A20,20,0,0,1,52,216ZM88,93.75V62.25l112-28v31.5ZM180,184a20,20,0,1,1,20-20A20,20,0,0,1,180,184Z"/>
+  </g>
+</svg>

@@ -1,0 +1,78 @@
+{
+  "spotify": {
+    "client_id": "d27e28ab7ff14e73815394b0d782c311",
+    "port": 8888
+  },
+  "player": {
+    "name": "spotify",
+    "any_player": false
+  },
+  "lyrics": {
+    "enabled": true,
+    "offsets": {
+      "realer n realer|future": -500,
+      "ready to go|puresnow": 1000,
+      "the grinch|trippie redd": 250,
+      "death by mp3|slayr": 1000,
+      "chiltern firehouse .|fakemink": 750,
+      "skin|2hollis": 1000,
+      "rare creature|ken carson": 1000,
+      "bbyangl|prettifun": 1000,
+      "for da flex|osamason": 1000,
+      "your face|wisp": 1000
+    },
+    "size": "large",
+    "words": true,
+    "grow": false,
+    "spicy": true
+  },
+  "ui": {
+    "pinned": [
+      "7sev1s75FNt7L7n2SdD2Ns",
+      "6aEfDUZ9w4KmgyXm92mazH"
+    ],
+    "folders": [
+      {
+        "id": "a1143622",
+        "name": "Ratings",
+        "open": false,
+        "playlists": [
+          "2pYMqf7cCXaIGNuMCfOAx8",
+          "7fO8Azc5o8FI4ixdP02ID4",
+          "2h1F2tZXLFtkl5MiAGYvj5",
+          "2qdcKnRsFMuKd4Zh0ZwQur",
+          "4YX1zirS9Pib2EwYN9sPZl",
+          "7fQVRNF4LmEZxrKwQJWyU8",
+          "1IywMo4eIPNYWTpdX1hdSY"
+        ]
+      },
+      {
+        "id": "46ebaafd",
+        "name": "Artists",
+        "open": true,
+        "playlists": [
+          "4enJccEjzzSLYOpmJu68Ag",
+          "6HEO6Pg5L64RRGPMhGy7Xe",
+          "1vOJltV5LQ7I7JwUHteQHe",
+          "1YKAH0QFjE9jlYvnuqnLhp",
+          "1Z2DfBKMmEG1QbcQBDKBt6",
+          "1BegvwLWYkMZkxmQ34Nyu9"
+        ]
+      }
+    ],
+    "sort": {
+      "liked": "added_desc",
+      "7sev1s75FNt7L7n2SdD2Ns": "added_desc"
+    },
+    "bottom_bar": "auto"
+  },
+  "library": {
+    "locals_in_liked": true,
+    "music_folders": []
+  },
+  "fullscreen": {
+    "mode": "ambient",
+    "hide_controls": 2,
+    "lyrics_panel": true
+  }
+}

@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Glass Player
+GenericName=Music Player
+Comment=Spotify playback, synced lyrics and your playlists
+Exec=@BIN@
+Icon=dev.glass.Player
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;GTK;
+Keywords=spotify;music;lyrics;playlist;player;
+StartupNotify=true
+StartupWMClass=dev.glass.Player
+Actions=Fullscreen;
+
+[Desktop Action Fullscreen]
+Name=Full screen lyrics
+Exec=@BIN@ --fullscreen
