@@ -11,6 +11,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 from .. import lrc
 from ..engine import Engine
+from ..tasks import bg
 from .backdrop import CoverArt
 from .lyrics_pane import tools_button
 from .seekbar import SeekBar
@@ -221,15 +222,28 @@ class VolumeControl(Gtk.Box):
 
 # ------------------------------------------------------------------------------- track text
 class TrackText(Gtk.Box):
-    """Title over artist, ellipsized."""
+    """Title over artist, ellipsized. Optionally clickable to open the current song's album / artist."""
 
-    def __init__(self, engine: Engine, max_chars: int = 28) -> None:
+    def __init__(self, engine: Engine, max_chars: int = 28, on_album=None, on_artist=None) -> None:
         super().__init__(orientation=V, spacing=1)
+        self.engine = engine
+        self.on_album = on_album
+        self.on_artist = on_artist
         self.set_valign(CENTER)
         self.title = label("", ["bar-title"], ellipsize=True)
         self.artist = label("", ["bar-artist"], ellipsize=True)
+        self.title.set_halign(START)
+        self.artist.set_halign(START)
         self.title.set_max_width_chars(max_chars)
         self.artist.set_max_width_chars(max_chars)
+        if on_album is not None:
+            tc = Gtk.GestureClick.new()
+            tc.connect("released", lambda _g, n, _x, _y: self._open_meta("album") if n == 1 else None)
+            self.title.add_controller(tc)
+        if on_artist is not None:
+            ac = Gtk.GestureClick.new()
+            ac.connect("released", lambda _g, n, _x, _y: self._open_meta("artist") if n == 1 else None)
+            self.artist.add_controller(ac)
         self.append(self.title)
         self.append(self.artist)
         engine.connect("state", lambda *_: self._update(engine))
@@ -243,13 +257,170 @@ class TrackText(Gtk.Box):
         else:
             self.title.set_text(t.title or "Unknown")
             self.artist.set_text(t.artist)
+        linkable = bool(not t.empty and t.spotify_id and engine.store.connected)
+        (self.title.add_css_class if (linkable and self.on_album) else self.title.remove_css_class)("clickable-meta")
+        (self.artist.add_css_class if (linkable and self.on_artist) else self.artist.remove_css_class)("clickable-meta")
+        self.title.set_tooltip_text("Open album" if (linkable and self.on_album) else None)
+        self.artist.set_tooltip_text("Open artist" if (linkable and self.on_artist) else None)
+
+    def _open_meta(self, kind: str) -> None:
+        eng = self.engine
+        t = eng.track
+        if not t.spotify_id or not eng.store.connected:
+            return
+        known = eng.library.find(t.ident)
+        if known is not None:
+            if kind == "artist" and known.artist_ids and self.on_artist:
+                self.on_artist(*known.artist_ids[0])
+                return
+            if kind == "album" and known.album_id and self.on_album:
+                self.on_album(known.album_id, known.album)
+                return
+        sid = t.spotify_id
+
+        def done(resolved) -> None:
+            if resolved is None:
+                return
+            if kind == "artist" and resolved.artist_ids and self.on_artist:
+                self.on_artist(*resolved.artist_ids[0])
+            elif kind == "album" and resolved.album_id and self.on_album:
+                self.on_album(resolved.album_id, resolved.album)
+
+        bg(lambda: eng.api.track(sid), done, lambda _exc: None)
+
+
+class LikeButton(Gtk.Button):
+    """Heart button for the currently playing song: saves/removes it from Liked Songs."""
+
+    def __init__(self, engine: Engine, css: tuple = ("tbtn", "small"), size: int = 17) -> None:
+        super().__init__()
+        self.engine = engine
+        self._uri = ""
+        self._saved = False
+        self._busy = False
+        for c in css:
+            self.add_css_class(c)
+        self._img = icon("heart", size)
+        self.set_child(self._img)
+        self.set_valign(CENTER)
+        self.set_tooltip_text("Save to Liked Songs")
+        self.connect("clicked", self._clicked)
+        engine.connect("track", lambda *_: self._on_track())
+        engine.connect("account", lambda *_: self._on_track())
+        engine.connect("saved", self._on_saved)
+        self._on_track()
+
+    def _on_track(self) -> None:
+        sid = self.engine.track.spotify_id
+        uri = f"spotify:track:{sid}" if sid else ""
+        self._uri = uri
+        self._busy = False
+        usable = bool(uri and self.engine.store.connected)
+        self.set_sensitive(usable)
+        if not usable:
+            self._apply(False)
+            return
+        self._apply(bool(self.engine.saved_cache.get(uri, False)))
+        self.engine.check_saved(uri, lambda val, u=uri: self._apply(bool(val)) if (val is not None and u == self._uri) else None)
+
+    def _on_saved(self, _eng, uri: str, saved: bool) -> None:
+        if uri == self._uri:
+            self._busy = False
+            self._apply(saved)
+
+    def _apply(self, saved: bool) -> None:
+        self._saved = saved
+        (self.add_css_class if saved else self.remove_css_class)("liked")
+        self.set_tooltip_text("Remove from Liked Songs" if saved else "Save to Liked Songs")
+
+    def _clicked(self, *_args) -> None:
+        if not self._uri or self._busy:
+            return
+        self._busy = True
+        self.set_sensitive(False)
+        uri = self._uri
+
+        def done(val: bool) -> None:
+            if uri == self._uri:
+                self._busy = False
+                self.set_sensitive(True)
+                self._apply(val)
+
+        self.engine.toggle_saved(uri, self._saved, kind="track", done=done)
+
+
+class LibraryButton(Gtk.Button):
+    """Pill toggle button ('Add to library' / 'In library' or 'Follow' / 'Following') for albums, artists, playlists."""
+
+    def __init__(self, engine: Engine, kind: str = "album") -> None:
+        super().__init__()
+        self.engine = engine
+        self.kind = kind
+        self._uri = ""
+        self._saved = False
+        self._busy = False
+        self.add_css_class("btn")
+        self.set_valign(CENTER)
+        inner = box(H, 8, halign=CENTER)
+        self._img = icon("plus" if kind == "artist" else "heart", 16)
+        self._lbl = Gtk.Label(label="Follow" if kind == "artist" else "Add to library")
+        inner.append(self._img)
+        inner.append(self._lbl)
+        self.set_child(inner)
+        self.connect("clicked", self._clicked)
+        engine.connect("saved", self._on_saved)
+        self.set_sensitive(False)
+
+    def set_target(self, uri: str, default_saved: Optional[bool] = None) -> None:
+        self._uri = uri
+        self._busy = False
+        usable = bool(uri and self.engine.store.connected)
+        self.set_sensitive(usable)
+        if not usable:
+            self._apply(False)
+            return
+        initial = self.engine.saved_cache.get(uri, bool(default_saved))
+        self._apply(initial)
+        self.engine.check_saved(uri, lambda val, u=uri: self._apply(bool(val)) if (val is not None and u == self._uri) else None)
+
+    def _on_saved(self, _eng, uri: str, saved: bool) -> None:
+        if uri == self._uri:
+            self._busy = False
+            self._apply(saved)
+
+    def _apply(self, saved: bool) -> None:
+        self._saved = saved
+        (self.add_css_class if saved else self.remove_css_class)("saved")
+        if self.kind == "artist":
+            set_icon(self._img, "check" if saved else "plus")
+            self._lbl.set_text("Following" if saved else "Follow")
+            self.set_tooltip_text("Unfollow artist" if saved else "Follow artist")
+        else:
+            set_icon(self._img, "check-circle" if saved else "plus")
+            self._lbl.set_text("In library" if saved else "Add to library")
+            self.set_tooltip_text(f"Remove {self.kind} from library" if saved else f"Add {self.kind} to library")
+
+    def _clicked(self, *_args) -> None:
+        if not self._uri or self._busy:
+            return
+        self._busy = True
+        self.set_sensitive(False)
+        uri = self._uri
+
+        def done(val: bool) -> None:
+            if uri == self._uri:
+                self._busy = False
+                self.set_sensitive(True)
+                self._apply(val)
+
+        self.engine.toggle_saved(uri, self._saved, kind=self.kind, done=done)
 
 
 # ---------------------------------------------------------------------------------- the bars
 class PlayerBar(Gtk.Box):
     """The wide glass bar at the bottom of the window."""
 
-    def __init__(self, engine: Engine, on_fullscreen, on_show_now) -> None:
+    def __init__(self, engine: Engine, on_fullscreen, on_show_now, on_album=None, on_artist=None) -> None:
         super().__init__(orientation=H, spacing=14)
         self.add_css_class("player-bar")
         self.engine = engine
@@ -264,7 +435,7 @@ class PlayerBar(Gtk.Box):
         self.cover_btn.connect("clicked", lambda *_: on_show_now())
         self.cover_btn.set_valign(CENTER)
         left.append(self.cover_btn)
-        left.append(TrackText(engine, 22))
+        left.append(TrackText(engine, 22, on_album=on_album, on_artist=on_artist))
 
         centre = box(V, 0, hexpand=True, valign=CENTER)
         centre.append(Transport(engine))
@@ -275,6 +446,7 @@ class PlayerBar(Gtk.Box):
 
         right = box(H, 4, valign=CENTER, halign=END)
         right.set_size_request(250, -1)
+        right.append(LikeButton(engine, ("tbtn", "small"), 17))
         self.tools = tools_button(engine, ("tbtn", "small"), 17)
         right.append(self.tools)
         right.append(VolumeControl(engine, 84))
@@ -305,6 +477,7 @@ class FullscreenBar(Gtk.Box):
         self.append(prog)
         text = TrackText(engine, 24)
         self.append(text)
+        self.append(LikeButton(engine, ("tbtn", "small"), 16))
         self.tools = tools_button(engine, ("tbtn", "small"), 16)
         self.append(self.tools)
         self.append(VolumeControl(engine, 64))

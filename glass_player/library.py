@@ -22,7 +22,7 @@ from typing import Callable, Optional
 from gi.repository import GLib, GObject
 
 from . import paths
-from .spotify_api import Playlist, Spotify, SpotifyError, Track
+from .spotify_api import Album, Artist, Playlist, Spotify, SpotifyError, Track
 from .spotify_auth import TokenStore
 
 LIKED = "liked"
@@ -52,6 +52,10 @@ class Library(GObject.Object):
         self._tgen: dict[str, int] = {}
         self.search_query = ""
         self._search_offset = 0
+        self.search_albums: list[Album] = []
+        self.search_artists: list[Artist] = []
+        self._album_cache: dict[str, tuple[Album, list[Track]]] = {}
+        self._artist_cache: dict[str, tuple[Artist, list[Track], list[Album]]] = {}
         self.locals_enabled = True
         self.locals_state = "idle"             # idle | loading | ready | error
         self.locals: dict[str, list[Track]] = {}   # playlist id -> its local files
@@ -75,6 +79,10 @@ class Library(GObject.Object):
         self._locals_wanted = False
         self.search_query = ""
         self._search_offset = 0
+        self.search_albums = []
+        self.search_artists = []
+        self._album_cache.clear()
+        self._artist_cache.clear()
         self.emit("playlists")
 
     def idents(self, key: str) -> list[str]:
@@ -178,6 +186,27 @@ class Library(GObject.Object):
                 self.tracks[key] = []
                 self.emit("tracks", key)
                 return
+            if not force and pl is not None and pl.snapshot:
+                cached = self._read_track_cache(key)
+                if cached is not None and cached["snap"] == pl.snapshot:
+                    self.tracks[key] = cached["rows"]
+                    self.totals[key] = cached["total"]
+                    self.track_state[key] = "ready"
+                    self._note_locals(key)
+                    self.emit("tracks", key)
+                    return
+        elif not force:
+            cached = self._read_track_cache(LIKED)
+            if cached is not None and cached["rows"]:
+                gen = self._tgen.get(LIKED, 0) + 1
+                self._tgen[LIKED] = gen
+                self.tracks[LIKED] = list(cached["rows"])
+                self.totals[LIKED] = cached["total"]
+                self.track_state[LIKED] = "ready"
+                self._merge_locals()
+                self.emit("tracks", LIKED)
+                self._revalidate_liked(gen, cached)
+                return
         gen = self._tgen.get(key, 0) + 1
         self._tgen[key] = gen
         self.track_state[key] = "loading"
@@ -207,6 +236,9 @@ class Library(GObject.Object):
                 self.track_error[key] = self._report(exc)
             else:
                 self.track_state[key] = "ready"
+                pl_now = self.playlist(key) if key != LIKED else None
+                self._write_track_cache(key, collected, self.totals.get(key, len(collected)),
+                                        snap=pl_now.snapshot if pl_now else "")
                 if key == LIKED:
                     self._merge_locals()
                 else:
@@ -215,9 +247,97 @@ class Library(GObject.Object):
 
         self._stream(work, on_page, on_done)
 
+    # --------------------------------------------------------------------------- track cache
+    @staticmethod
+    def _track_cache_file(key: str):
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in key)[:120] or "list"
+        return paths.cache_dir() / "tracks" / f"{safe}.json"
+
+    @staticmethod
+    def _track_to_dict(t: Track) -> dict:
+        return {
+            "uri": t.uri, "name": t.name, "artists": t.artists, "album": t.album,
+            "duration_ms": t.duration_ms, "image_url": t.image_url, "playable": t.playable,
+            "added_at": t.added_at, "is_local": t.is_local, "position": t.position,
+            "album_id": t.album_id, "artist_ids": [list(p) for p in t.artist_ids],
+        }
+
+    @staticmethod
+    def _track_from_dict(r: dict) -> Optional[Track]:
+        if not isinstance(r, dict) or not isinstance(r.get("uri"), str) or not isinstance(r.get("name"), str):
+            return None
+        raw_aids = r.get("artist_ids")
+        artist_ids = tuple(
+            (str(p[0]), str(p[1])) for p in (raw_aids if isinstance(raw_aids, list) else [])
+            if isinstance(p, (list, tuple)) and len(p) == 2 and p[0] and p[1]
+        )
+        return Track(
+            uri=r["uri"], name=r["name"], artists=str(r.get("artists") or ""), album=str(r.get("album") or ""),
+            duration_ms=int(r.get("duration_ms") or 0), image_url=str(r.get("image_url") or ""),
+            playable=bool(r.get("playable", True)), added_at=str(r.get("added_at") or ""),
+            is_local=bool(r.get("is_local", False)), position=int(r.get("position", -1)),
+            album_id=str(r.get("album_id") or ""), artist_ids=artist_ids,
+        )
+
+    def _read_track_cache(self, key: str) -> Optional[dict]:
+        try:
+            data = json.loads(self._track_cache_file(key).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict) or data.get("v") != 1:
+            return None
+        if self.store.user_id and data.get("user") and data.get("user") != self.store.user_id:
+            return None
+        raw_rows = data.get("rows")
+        if not isinstance(raw_rows, list):
+            return None
+        rows = [t for t in (self._track_from_dict(r) for r in raw_rows) if t is not None]
+        head = data.get("head") if isinstance(data.get("head"), list) and len(data.get("head")) == 2 else ["", ""]
+        return {
+            "snap": str(data.get("snap") or ""),
+            "total": int(data.get("total") or len(rows)),
+            "head": (str(head[0] or ""), str(head[1] or "")),
+            "rows": rows,
+        }
+
+    def _write_track_cache(self, key: str, rows: list[Track], total: int, snap: str = "") -> None:
+        saved_rows = [t for t in rows if not t.is_local] if key == LIKED else rows
+        head = [saved_rows[0].uri, saved_rows[0].added_at] if saved_rows else ["", ""]
+        payload = {
+            "v": 1, "user": self.store.user_id, "snap": snap, "total": len(saved_rows) if key == LIKED else total,
+            "head": head, "rows": [self._track_to_dict(t) for t in saved_rows],
+        }
+        try:
+            target = self._track_cache_file(key)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload), encoding="utf-8")
+            tmp.replace(target)
+        except OSError:
+            pass
+
+    def _revalidate_liked(self, gen: int, cached: dict) -> None:
+        """Check with a single limit=1 call whether Liked Songs changed since it was cached."""
+        result: list = []
+
+        def work(push) -> None:
+            push(self.api.saved_tracks_head())
+
+        def on_item(item) -> None:
+            result.append(item)
+
+        def on_done(exc) -> None:
+            if exc is not None or gen != self._tgen.get(LIKED) or not result:
+                return
+            total, first_uri, first_added = result[0]
+            if (total, first_uri, first_added) != (cached["total"], cached["head"][0], cached["head"][1]):
+                self.load_tracks(LIKED, force=True)
+
+        self._stream(work, on_item, on_done)
+
     # ------------------------------------------------------------------------------------ search
     def search(self, query: str) -> None:
-        """Search all of Spotify for songs; the first page lands in tracks[SEARCH], more with search_more()."""
+        """Search all of Spotify for songs, albums and artists; songs land in tracks[SEARCH]."""
         query = " ".join(query.split())[:200]
         gen = self._tgen.get(SEARCH, 0) + 1
         self._tgen[SEARCH] = gen
@@ -226,13 +346,120 @@ class Library(GObject.Object):
         collected: list[Track] = []
         self.tracks[SEARCH] = collected
         self.totals[SEARCH] = 0
+        self.search_albums = []
+        self.search_artists = []
         if not query or not self.store.connected:
             self.track_state[SEARCH] = "idle"
             self.emit("tracks", SEARCH)
             return
         self.track_state[SEARCH] = "loading"
         self.emit("tracks", SEARCH)
-        self._search_page(gen, query, 0, collected)
+        self._search_first(gen, query, collected)
+
+    def _search_first(self, gen: int, query: str, collected: list[Track]) -> None:
+        def work(push) -> None:
+            push(self.api.search_all(query, 0))
+
+        def on_page(res) -> None:
+            if gen != self._tgen.get(SEARCH):
+                return
+            rows = res["tracks"]
+            total = res["tracks_total"]
+            have = {t.uri for t in collected}
+            collected.extend(t for t in rows if t.uri not in have)
+            self._search_offset = len(rows)
+            self.totals[SEARCH] = max(len(collected), min(total, SEARCH_MAX))
+            if not rows:
+                self.totals[SEARCH] = len(collected)
+            self.search_albums = res["albums"]
+            self.search_artists = res["artists"]
+
+        def on_done(exc) -> None:
+            if gen != self._tgen.get(SEARCH):
+                return
+            if exc is not None:
+                self.track_state[SEARCH] = "error"
+                self.track_error[SEARCH] = self._report(exc)
+            else:
+                self.track_state[SEARCH] = "ready"
+            self.emit("tracks", SEARCH)
+
+        self._stream(work, on_page, on_done)
+
+    # --------------------------------------------------------------------------- album & artist
+    def load_album(self, album_id: str, done: Callable[[Optional[Album], list[Track]], None],
+                   fail: Callable[[str], None], force: bool = False) -> None:
+        if not force and album_id in self._album_cache:
+            alb, rows = self._album_cache[album_id]
+            done(alb, rows)
+            return
+        if not self.store.connected:
+            fail("Connect Spotify in Settings first.")
+            return
+        box_res: list = []
+
+        def work(push) -> None:
+            push(self.api.album(album_id))
+
+        def on_item(item) -> None:
+            box_res.append(item)
+
+        def on_done(exc) -> None:
+            if exc is not None:
+                fail(self._report(exc))
+                return
+            if not box_res or box_res[0][0] is None:
+                fail("Couldn't find that album on Spotify.")
+                return
+            alb, rows = box_res[0]
+            self._album_cache[album_id] = (alb, rows)
+            done(alb, rows)
+
+        self._stream(work, on_item, on_done)
+
+    def load_artist(self, artist_id: str, done: Callable[[Optional[Artist], list[Track], list[Album]], None],
+                    fail: Callable[[str], None], force: bool = False) -> None:
+        if not force and artist_id in self._artist_cache:
+            art, tracks, albums = self._artist_cache[artist_id]
+            done(art, tracks, albums)
+            return
+        if not self.store.connected:
+            fail("Connect Spotify in Settings first.")
+            return
+        box_res: list = []
+
+        def work(push) -> None:
+            art = self.api.artist(artist_id)
+            if art is None:
+                push((None, [], []))
+                return
+            albums: list[Album] = []
+            tracks: list[Track] = []
+            try:
+                albums = self.api.artist_albums(artist_id)
+            except SpotifyError:
+                pass
+            try:
+                tracks = self.api.artist_tracks(artist_id, art.name)
+            except SpotifyError:
+                pass
+            push((art, tracks, albums))
+
+        def on_item(item) -> None:
+            box_res.append(item)
+
+        def on_done(exc) -> None:
+            if exc is not None:
+                fail(self._report(exc))
+                return
+            if not box_res or box_res[0][0] is None:
+                fail("Couldn't find that artist on Spotify.")
+                return
+            art, tracks, albums = box_res[0]
+            self._artist_cache[artist_id] = (art, tracks, albums)
+            done(art, tracks, albums)
+
+        self._stream(work, on_item, on_done)
 
     def search_more(self) -> None:
         """The next ten results (when there are more, and one search never loads more than SEARCH_MAX)."""

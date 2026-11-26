@@ -13,7 +13,8 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
 from ..engine import Engine
-from .controls import CoverImage, ProgressBar, Transport, VolumeControl
+from ..tasks import bg
+from .controls import CoverImage, LikeButton, ProgressBar, Transport, VolumeControl
 from .lyrics_pane import LyricsPane, tools_button
 from .widgets import CENTER, H, V, Clamp, box, button, icon, label, margins
 
@@ -49,9 +50,11 @@ def tier_for(k: float) -> int:
 class NowPlayingPage(Gtk.Box):
     key = "now"
 
-    def __init__(self, engine: Engine, on_fullscreen) -> None:
+    def __init__(self, engine: Engine, on_fullscreen, on_album=None, on_artist=None) -> None:
         super().__init__(orientation=H, spacing=0)
         self.engine = engine
+        self.on_album = on_album
+        self.on_artist = on_artist
         self._k = 0.0
         self._cover = COVER
         margins(self, top=4, end=8, bottom=10, start=14)
@@ -74,6 +77,16 @@ class NowPlayingPage(Gtk.Box):
         self.title = label("", ["np-title"], wrap=True)
         self.artist = label("", ["np-artist"], ellipsize=True)
         self.album = label("", ["np-album"], ellipsize=True)
+        self.artist.set_halign(Gtk.Align.START)
+        self.album.set_halign(Gtk.Align.START)
+        if on_artist is not None:
+            ac = Gtk.GestureClick.new()
+            ac.connect("released", lambda _g, n, _x, _y: self._open_meta("artist") if n == 1 else None)
+            self.artist.add_controller(ac)
+        if on_album is not None:
+            lc = Gtk.GestureClick.new()
+            lc.connect("released", lambda _g, n, _x, _y: self._open_meta("album") if n == 1 else None)
+            self.album.add_controller(lc)
         for w in (self.title, self.artist, self.album):
             names.append(w)
         left.append(names)
@@ -83,6 +96,7 @@ class NowPlayingPage(Gtk.Box):
         self.controls.append(ProgressBar(engine))
         self.controls.append(Transport(engine))
         extras = box(H, 4, halign=CENTER)
+        extras.append(LikeButton(engine, ("tbtn", "small"), 17))
         self.tools = tools_button(engine, ("tbtn", "small"), 17)
         extras.append(self.tools)
         extras.append(VolumeControl(engine, 96))
@@ -155,6 +169,34 @@ class NowPlayingPage(Gtk.Box):
         self.title.set_text(t.title if not t.empty else "Nothing playing")
         self.artist.set_text(t.artist)
         self.album.set_text(t.album)
+        linkable = bool(have and t.spotify_id and eng.store.connected)
+        (self.artist.add_css_class if (linkable and self.on_artist) else self.artist.remove_css_class)("clickable-meta")
+        (self.album.add_css_class if (linkable and self.on_album) else self.album.remove_css_class)("clickable-meta")
+
+    def _open_meta(self, kind: str) -> None:
+        eng = self.engine
+        t = eng.track
+        if not t.spotify_id or not eng.store.connected:
+            return
+        known = eng.library.find(t.ident)
+        if known is not None:
+            if kind == "artist" and known.artist_ids and self.on_artist:
+                self.on_artist(*known.artist_ids[0])
+                return
+            if kind == "album" and known.album_id and self.on_album:
+                self.on_album(known.album_id, known.album)
+                return
+        sid = t.spotify_id
+
+        def done(resolved) -> None:
+            if resolved is None:
+                return
+            if kind == "artist" and resolved.artist_ids and self.on_artist:
+                self.on_artist(*resolved.artist_ids[0])
+            elif kind == "album" and resolved.album_id and self.on_album:
+                self.on_album(resolved.album_id, resolved.album)
+
+        bg(lambda: eng.api.track(sid), done, lambda _exc: None)
 
     def set_controls_visible(self, visible: bool) -> None:
         """Hidden while the bottom bar is showing the same controls."""

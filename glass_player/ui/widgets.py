@@ -304,7 +304,7 @@ class Toaster:
     def __init__(self, overlay: Gtk.Overlay):
         self.revealer = Gtk.Revealer()
         self.revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
-        self.revealer.set_transition_duration(220)
+        self.revealer.set_transition_duration(280)
         self.revealer.set_halign(CENTER)
         self.revealer.set_valign(END)
         self.revealer.set_margin_bottom(24)

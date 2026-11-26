@@ -17,6 +17,7 @@ from ..engine import Engine
 from ..library import LIKED, SEARCH
 from ..spotify_api import Playlist, Track
 from . import thumbs
+from .controls import LibraryButton
 from .widgets import CENTER, END, H, START, V, EmptyState, box, button, icon, label, margins, spinner
 
 
@@ -35,13 +36,23 @@ class TrackItem(GObject.Object):
 class TrackRow(Gtk.Box):
     """One line of the list. Created once per visible row and re-bound to different songs while scrolling."""
 
-    def __init__(self, local_cover: Optional[Callable] = None, on_queue: Optional[Callable] = None) -> None:
+    def __init__(
+        self,
+        local_cover: Optional[Callable] = None,
+        on_queue: Optional[Callable] = None,
+        on_album: Optional[Callable[[str, str], None]] = None,
+        on_artist: Optional[Callable[[str, str], None]] = None,
+        on_like: Optional[Callable[[Track], None]] = None,
+    ) -> None:
         super().__init__(orientation=H, spacing=12)
         self.add_css_class("trow")
         self._gen = 0
         self.item: Optional[TrackItem] = None
         self.local_cover = local_cover        # (track, done(url), alive()) -> None: a cover for a local file
         self.on_queue = on_queue              # (track) -> None: add to the queue
+        self.on_album = on_album
+        self.on_artist = on_artist
+        self.on_like = on_like
 
         self.number = label("", ["trow-index"], xalign=1.0)
         self.number.set_width_chars(3)
@@ -59,6 +70,10 @@ class TrackRow(Gtk.Box):
         text = box(V, 1, hexpand=True, valign=CENTER)
         self.title = label("", ["trow-title"], ellipsize=True)
         self.artist = label("", ["trow-sub"], ellipsize=True)
+        self.artist.set_halign(START)
+        artist_click = Gtk.GestureClick.new()
+        artist_click.connect("released", self._artist_clicked)
+        self.artist.add_controller(artist_click)
         text.append(self.title)
         text.append(self.artist)
         self.append(text)
@@ -74,12 +89,25 @@ class TrackRow(Gtk.Box):
         self.album.set_width_chars(22)
         self.album.set_max_width_chars(22)
         self.album.set_valign(CENTER)
+        album_click = Gtk.GestureClick.new()
+        album_click.connect("released", self._album_clicked)
+        self.album.add_controller(album_click)
         self.append(self.album)
 
         self.duration = label("", ["trow-dur"], xalign=1.0)
         self.duration.set_width_chars(5)
         self.duration.set_valign(CENTER)
         self.append(self.duration)
+
+        self.like_btn = Gtk.Button()
+        self.like_btn.add_css_class("pin-btn")
+        self.like_btn.set_child(icon("heart", 14))
+        self.like_btn.set_valign(CENTER)
+        self.like_btn.set_focusable(False)
+        self.like_btn.set_tooltip_text("Save to Liked Songs")
+        self.like_btn.set_opacity(0.0)
+        self.like_btn.connect("clicked", self._like_clicked)
+        self.append(self.like_btn)
 
         self.queue_btn = Gtk.Button()
         self.queue_btn.add_css_class("pin-btn")
@@ -96,17 +124,33 @@ class TrackRow(Gtk.Box):
         self.add_controller(motion)
 
     def _hover(self, on: bool) -> None:
+        self.like_btn.set_opacity(1.0 if on and self.like_btn.get_sensitive() else 0.0)
         self.queue_btn.set_opacity(1.0 if on and self.queue_btn.get_sensitive() else 0.0)
+
+    def _like_clicked(self, *_args) -> None:
+        if self.item is not None and self.on_like is not None:
+            self.on_like(self.item.track)
 
     def _queue_clicked(self, *_args) -> None:
         if self.item is not None and self.on_queue is not None:
             self.on_queue(self.item.track)
 
+    def _artist_clicked(self, gesture, n_press: int, _x: float, _y: float) -> None:
+        if n_press == 1 and self.item is not None and self.on_artist is not None and self.item.track.artist_ids:
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            aid, aname = self.item.track.artist_ids[0]
+            self.on_artist(aid, aname)
+
+    def _album_clicked(self, gesture, n_press: int, _x: float, _y: float) -> None:
+        if n_press == 1 and self.item is not None and self.on_album is not None and self.item.track.album_id:
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            self.on_album(self.item.track.album_id, self.item.track.album)
+
     def set_number(self, position: int) -> None:
         if 0 <= position < 10_000_000:
             self.number.set_text(str(position + 1))
 
-    def bind(self, item: TrackItem, current: int, playing: bool, display_index: Optional[int] = None) -> None:
+    def bind(self, item: TrackItem, current: int, playing: bool, display_index: Optional[int] = None, in_liked: bool = False) -> None:
         self._gen += 1
         gen = self._gen
         self.item = item
@@ -115,13 +159,20 @@ class TrackRow(Gtk.Box):
         self.title.set_text(t.name)
         self.artist.set_text(t.artists)
         self.album.set_text(t.album)
+        (self.artist.add_css_class if (t.artist_ids and self.on_artist) else self.artist.remove_css_class)("clickable-meta")
+        (self.album.add_css_class if (t.album_id and self.on_album) else self.album.remove_css_class)("clickable-meta")
         self.tag.set_visible(t.is_local)
         self.duration.set_text(lrc.fmt_time(t.duration_ms / 1000.0) if t.duration_ms else "")
         (self.remove_css_class if t.playable else self.add_css_class)("unplayable")
+        can_like = bool(t.playable and not t.is_local and t.uri.startswith("spotify:track:") and self.on_like is not None)
+        self.like_btn.set_sensitive(can_like)
+        self.like_btn.set_tooltip_text("Remove from Liked Songs" if in_liked else "Save to Liked Songs")
+        (self.like_btn.add_css_class if in_liked else self.like_btn.remove_css_class)("on")
+        self.like_btn.set_opacity(0.0)
         self.queue_btn.set_sensitive(bool(t.playable and not t.is_local and self.on_queue is not None))
         self.queue_btn.set_opacity(0.0)
         have = thumbs.peek(t.image_url) if t.image_url else None
-        self.thumb.set_texture(have)
+        self.thumb.set_texture(have, animate=False)
         if t.image_url and have is None:
             def got(tex) -> None:
                 if gen == self._gen:
@@ -157,10 +208,18 @@ class TrackRow(Gtk.Box):
 class TracksPage(Gtk.Box):
     key = "tracks"
 
-    def __init__(self, engine: Engine, go_settings: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        go_settings: Callable[[], None],
+        on_album: Optional[Callable[[str, str], None]] = None,
+        on_artist: Optional[Callable[[str, str], None]] = None,
+    ) -> None:
         super().__init__(orientation=V, spacing=14)
         self.engine = engine
         self.go_settings = go_settings
+        self.on_album = on_album
+        self.on_artist = on_artist
         self.list_key = ""                    # playlist id, or LIKED
         self._rows_ref: Optional[list] = None
         self._loaded = 0
@@ -195,11 +254,12 @@ class TracksPage(Gtk.Box):
         actions.set_margin_top(8)
         self.play_btn = button("Play", icon_name="play", css=["accent"], on_click=lambda *_: self._play_all(False))
         self.shuffle_btn = button("Shuffle", icon_name="shuffle", on_click=lambda *_: self._play_all(True))
+        self.lib_btn = LibraryButton(engine, kind="playlist")
         self.refresh_btn = button(icon_name="arrows-clockwise", css=["ghost"], tooltip="Reload from Spotify",
                                   on_click=lambda *_: self._reload())
         self.spin = spinner(18)
         self.spin.set_margin_start(6)
-        for w in (self.play_btn, self.shuffle_btn, self.refresh_btn, self.spin):
+        for w in (self.play_btn, self.shuffle_btn, self.lib_btn, self.refresh_btn, self.spin):
             actions.append(w)
         info.append(actions)
         head.append(info)
@@ -267,6 +327,7 @@ class TracksPage(Gtk.Box):
         self.body = Gtk.Stack()
         self.body.set_vexpand(True)
         self.body.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.body.set_transition_duration(220)
         self.body.add_named(self.scroller, "list")
         self.body.add_named(self.message, "message")
         self.append(self.body)
@@ -301,9 +362,12 @@ class TracksPage(Gtk.Box):
         return tile
 
     def _setup(self, _factory, list_item: Gtk.ListItem) -> None:
-        row = TrackRow(self._local_cover, self.engine.add_to_queue)
+        row = TrackRow(self._local_cover, self.engine.add_to_queue, self.on_album, self.on_artist, self._like_track)
         list_item.set_child(row)
         list_item.connect("notify::position", lambda li, _p: row.set_number(li.get_position()))
+
+    def _like_track(self, track: Track) -> None:
+        self.engine.save_track_uri(track.uri, remove=(self.list_key == LIKED))
 
     def _local_cover(self, track: Track, done: Callable[[str], None], alive: Callable[[], bool]) -> None:
         self.engine.local_cover(track.name, track.artists, track.album, done, alive)
@@ -314,7 +378,7 @@ class TracksPage(Gtk.Box):
         if item is None:
             return
         self._bound.add(row)
-        row.bind(item, self._current, self._playing, display_index=list_item.get_position())
+        row.bind(item, self._current, self._playing, display_index=list_item.get_position(), in_liked=(self.list_key == LIKED))
 
     def _unbind(self, _factory, list_item: Gtk.ListItem) -> None:
         row: TrackRow = list_item.get_child()
@@ -495,6 +559,9 @@ class TracksPage(Gtk.Box):
         self.shuffle_btn.set_sensitive(can_play)
         searching = key == SEARCH
         self.shuffle_btn.set_visible(not searching)
+        self.lib_btn.set_visible(pl is not None)
+        if pl is not None and self.lib_btn._uri != pl.uri:
+            self.lib_btn.set_target(pl.uri, default_saved=True)
         self.refresh_btn.set_visible(not searching)
         self.filter_entry.set_visible(not searching and state in ("ready", "loading") and bool(rows))
         self.sort_btn.set_visible(not searching and state in ("ready", "loading") and bool(rows))

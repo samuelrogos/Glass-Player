@@ -17,6 +17,7 @@ from .. import APP_ID, APP_NAME, organize, paths
 from ..engine import Engine
 from ..library import LIKED, SEARCH
 from . import style, thumbs
+from .browse_pages import AlbumPage, ArtistPage, SearchPage
 from .controls import PlayerBar
 from .fullscreen import FullscreenView
 from .now_playing import NowPlayingPage
@@ -181,12 +182,13 @@ class PlayerWindow(Gtk.ApplicationWindow):
         self._quiet = False
         self._pl_signature: tuple = ()
         self._before_search = "now"            # where Esc / an emptied search box goes back to
+        self._history: list[tuple[str, str, str]] = []   # navigation stack for Back from album/artist views
 
         overlay = Gtk.Overlay()
         self.toaster = Toaster(overlay)
         self.modes = Gtk.Stack()
         self.modes.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self.modes.set_transition_duration(220)
+        self.modes.set_transition_duration(300)
         overlay.set_child(self.modes)
         self.set_child(overlay)
 
@@ -285,7 +287,7 @@ class PlayerWindow(Gtk.ApplicationWindow):
         margins(top, top=10, end=14, bottom=4, start=14)
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.add_css_class("top-search")
-        self.search_entry.set_placeholder_text("Search songs on Spotify")
+        self.search_entry.set_placeholder_text("Search songs, artists, albums")
         self.search_entry.set_size_request(340, -1)
         self.search_entry.set_valign(CENTER)
         self.search_entry.set_tooltip_text("Search all of Spotify (Ctrl+K)")
@@ -305,16 +307,23 @@ class PlayerWindow(Gtk.ApplicationWindow):
         self.stack.set_hexpand(True)
         self.stack.set_vexpand(True)
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self.stack.set_transition_duration(140)
-        self.bar = PlayerBar(self.engine, self.enter_fullscreen, lambda: self.show_page("now"))
-        self.now = NowPlayingPage(self.engine, self.enter_fullscreen)
-        self.tracks = TracksPage(self.engine, lambda: self.show_page("settings"))
+        self.stack.set_transition_duration(220)
+        self.bar = PlayerBar(self.engine, self.enter_fullscreen, lambda: self.show_page("now"),
+                             on_album=self.open_album, on_artist=self.open_artist)
+        self.now = NowPlayingPage(self.engine, self.enter_fullscreen, on_album=self.open_album, on_artist=self.open_artist)
+        self.tracks = TracksPage(self.engine, lambda: self.show_page("settings"), on_album=self.open_album, on_artist=self.open_artist)
         self.settings = SettingsPage(self.engine)
         self.queue = QueuePage(self.engine, lambda: self.show_page("settings"))
+        self.search_page = SearchPage(self.engine, lambda: self.show_page("settings"), self.open_album, self.open_artist)
+        self.album_page = AlbumPage(self.engine, self.go_back, self.open_artist, self.open_album)
+        self.artist_page = ArtistPage(self.engine, self.go_back, self.open_album, self.open_artist)
         self.stack.add_named(self.now, "now")
         self.stack.add_named(self.tracks, "tracks")
         self.stack.add_named(self.queue, "queue")
         self.stack.add_named(self.settings, "settings")
+        self.stack.add_named(self.search_page, "search")
+        self.stack.add_named(self.album_page, "album")
+        self.stack.add_named(self.artist_page, "artist")
         main.append(self.stack)
 
         bar_wrap = box(V, 0, valign=Gtk.Align.END)
@@ -322,7 +331,7 @@ class PlayerWindow(Gtk.ApplicationWindow):
         bar_wrap.append(self.bar)
         self.bar_revealer = Gtk.Revealer()
         self.bar_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
-        self.bar_revealer.set_transition_duration(200)
+        self.bar_revealer.set_transition_duration(280)
         self.bar_revealer.set_vexpand(False)
         self.bar_revealer.set_child(bar_wrap)
         main.append(self.bar_revealer)
@@ -395,15 +404,65 @@ class PlayerWindow(Gtk.ApplicationWindow):
             self.tracks.show_list(LIKED)
             self.stack.set_visible_child_name("tracks")
         elif key == "search":
-            self._quiet = True                       # the results aren't a sidebar entry: nothing is highlighted
-            for lb in self._lists():
-                lb.unselect_all()
-            self._quiet = False
-            self.tracks.show_list(SEARCH)
-            self.stack.set_visible_child_name("tracks")
+            self._unselect_sidebar()
+            self.search_page.sync()
+            self.stack.set_visible_child_name("search")
         elif key.startswith("pl:"):
             self.tracks.show_list(key[3:])
             self.stack.set_visible_child_name("tracks")
+
+    def _unselect_sidebar(self) -> None:
+        self._quiet = True
+        for lb in self._lists():
+            lb.unselect_all()
+        self._quiet = False
+
+    def _push_history(self) -> None:
+        if self._current:
+            if self._current == "album":
+                entry = ("album", self.album_page._album_id, self.album_page.title.get_text())
+            elif self._current == "artist":
+                entry = ("artist", self.artist_page._artist_id, self.artist_page.title.get_text())
+            else:
+                entry = ("page", self._current, "")
+            if not self._history or self._history[-1] != entry:
+                self._history.append(entry)
+                if len(self._history) > 30:
+                    self._history.pop(0)
+
+    def open_album(self, album_id: str, title: str = "", push: bool = True) -> None:
+        if not album_id:
+            return
+        if push:
+            self._push_history()
+        self._current = "album"
+        self._unselect_sidebar()
+        self._update_bar()
+        self.album_page.show_album(album_id, title)
+        self.stack.set_visible_child_name("album")
+
+    def open_artist(self, artist_id: str, name: str = "", push: bool = True) -> None:
+        if not artist_id:
+            return
+        if push:
+            self._push_history()
+        self._current = "artist"
+        self._unselect_sidebar()
+        self._update_bar()
+        self.artist_page.show_artist(artist_id, name)
+        self.stack.set_visible_child_name("artist")
+
+    def go_back(self) -> None:
+        if not self._history:
+            self.show_page("now")
+            return
+        kind, target, title = self._history.pop()
+        if kind == "album":
+            self.open_album(target, title, push=False)
+        elif kind == "artist":
+            self.open_artist(target, title, push=False)
+        else:
+            self.show_page(target)
 
     # -------------------------------------------------------------------------------------- search
     def focus_search(self) -> None:
@@ -443,6 +502,9 @@ class PlayerWindow(Gtk.ApplicationWindow):
         if sig != self._pl_signature:
             self._pl_signature = sig
             self._quiet = True
+            focus = self.get_focus()
+            if focus is not None and focus.is_ancestor(self.playlists):
+                self.set_focus(None)
             child = self.playlists.get_first_child()
             while child is not None:
                 nxt = child.get_next_sibling()
@@ -694,6 +756,9 @@ class PlayerWindow(Gtk.ApplicationWindow):
             return True
         if ctrl and keyval in (Gdk.KEY_k, Gdk.KEY_f) and not self._full_on:
             self.focus_search()
+            return True
+        if alt and keyval == Gdk.KEY_Left and not self._full_on and self._current in ("album", "artist"):
+            self.go_back()
             return True
         if typing or ctrl or alt:
             return False

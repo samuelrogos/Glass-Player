@@ -25,7 +25,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, GObject  # noqa: E402
 
 from . import artcache, colors, config, localart, localfiles, lyrics, spicy, volume  # noqa: E402
-from .library import Library  # noqa: E402
+from .library import LIKED, Library  # noqa: E402
 from .playcursor import PlayCursor  # noqa: E402
 from .mpris import Mpris, PlayerState, TrackInfo  # noqa: E402
 from .spotify_api import Spotify, SpotifyError, Track  # noqa: E402
@@ -58,6 +58,7 @@ class Engine(GObject.Object):
         "queue": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "settings": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "toast": (GObject.SignalFlags.RUN_FIRST, None, (str, bool)),
+        "saved": (GObject.SignalFlags.RUN_FIRST, None, (str, bool)),
     }
 
     def __init__(self) -> None:
@@ -84,6 +85,7 @@ class Engine(GObject.Object):
 
         self.track = TrackInfo()
         self.cursor = PlayCursor()             # which row of which list is playing (duplicates!)
+        self.saved_cache: dict[str, bool] = {} # Spotify URI -> saved/followed state
         self._follow_up: Optional[dict] = None # next Liked Songs tracks to play after a local file finishes
         self._gapless_delay = 0.0              # 1.0 s delay applied only on natural auto-advance (Spotify pre-buffer)
         self._seek_token = 0
@@ -707,6 +709,83 @@ class Engine(GObject.Object):
                 self._queue_poke.poke()
 
         bg(lambda: self.api.add_to_queue(track.uri), done, lambda exc: self._queue_failed(exc, "Couldn't add it to the queue"))
+
+    def check_saved(self, uri: str, done) -> None:
+        """Check whether a Spotify URI (track, album, artist, playlist) is in the user's library."""
+        if not uri or not self._api_usable():
+            done(None)
+            return
+        if uri in self.saved_cache:
+            done(self.saved_cache[uri])
+
+        def work() -> Optional[bool]:
+            res = self.api.library_contains([uri])
+            return res[0] if res else None
+
+        def got(val: Optional[bool]) -> None:
+            if val is not None:
+                self.saved_cache[uri] = val
+                self.emit("saved", uri, val)
+            done(val)
+
+        bg(work, got, lambda _exc: done(self.saved_cache.get(uri)))
+
+    def toggle_saved(self, uri: str, currently_saved: bool, kind: str = "item", done=None) -> None:
+        """Add or remove a Spotify URI from the user's library (kind: 'track' | 'album' | 'artist' | 'playlist')."""
+        if not uri or not self.store.connected:
+            self.toast("Connect Spotify in Settings first.", True)
+            return
+        want = not currently_saved
+
+        def work() -> None:
+            if want:
+                self.api.library_save([uri])
+            else:
+                self.api.library_remove([uri])
+
+        def ok(_res=None) -> None:
+            self.saved_cache[uri] = want
+            self.emit("saved", uri, want)
+            if kind == "artist":
+                self.toast("Following artist." if want else "Unfollowed artist.", False)
+            elif kind == "track":
+                self.toast("Saved to Liked Songs." if want else "Removed from Liked Songs.", False)
+            elif kind == "album":
+                self.toast("Added album to your library." if want else "Removed album from your library.", False)
+            elif kind == "playlist":
+                self.toast("Added playlist to your library." if want else "Removed playlist from your library.", False)
+            else:
+                self.toast("Added to your library." if want else "Removed from your library.", False)
+            if uri.startswith("spotify:track:"):
+                if self.library.track_state.get(LIKED) == "ready":
+                    self.library.load_tracks(LIKED, force=True)
+                else:
+                    try:
+                        self.library._track_cache_file(LIKED).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+            elif uri.startswith("spotify:playlist:"):
+                self.library.load_playlists(force=True)
+            if done is not None:
+                done(want)
+
+        def fail(exc: BaseException) -> None:
+            if isinstance(exc, SpotifyError) and exc.kind in ("auth", "forbidden"):
+                self.toast("Library changes need permission — click 'Log in again' in Settings.", True)
+            elif isinstance(exc, SpotifyError):
+                self.toast(f"Couldn't update library: {exc.message}", True)
+            else:
+                self.toast("Couldn't update your library.", True)
+            if done is not None:
+                done(currently_saved)
+
+        bg(work, ok, fail)
+
+    def save_track_uri(self, uri: str, remove: bool = False) -> None:
+        """Save (or remove) a track in Liked Songs."""
+        if not uri or not uri.startswith("spotify:track:"):
+            return
+        self.toggle_saved(uri, currently_saved=remove, kind="track")
 
     def _queue_failed(self, exc: BaseException, what: str) -> None:
         if isinstance(exc, SpotifyError):

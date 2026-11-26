@@ -71,7 +71,7 @@ class QueueRow(Gtk.ListBoxRow):
         self.set_child(inner)
 
         have = thumbs.peek(track.image_url) if track.image_url else None
-        self.thumb.set_texture(have)
+        self.thumb.set_texture(have, animate=False)
         if track.image_url and have is None:
             thumbs.request(track.image_url, self.thumb.set_texture)
         elif not track.image_url and track.is_local and local_cover is not None:
@@ -139,6 +139,7 @@ class QueuePage(Gtk.Box):
         self.body = Gtk.Stack()
         self.body.set_vexpand(True)
         self.body.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.body.set_transition_duration(220)
         self.body.add_named(self.scroller, "list")
         self.body.add_named(self.message, "message")
         self.append(self.body)

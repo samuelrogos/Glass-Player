@@ -41,8 +41,12 @@ class SeekBar(Gtk.Widget):
         self._on_commit = on_commit
         self.length = 0.0
         self.position = 0.0
+        self._shown_pos = 0.0
         self.dragging = False
         self._hover = False
+        self._hot_t = 0.0          # 0..1 animated hover/drag state (track thickness + knob bloom)
+        self._tick_id = 0
+        self._last_frame = 0
         self._start_x = 0.0
         self.add_css_class("seek")
         self.set_focusable(True)
@@ -66,8 +70,38 @@ class SeekBar(Gtk.Widget):
         self.add_controller(keys)
 
     # ----------------------------------------------------------------------------------- state
+    def _kick(self) -> None:
+        if not self._tick_id and self.get_mapped():
+            self._last_frame = 0
+            self._tick_id = self.add_tick_callback(self._tick)
+
+    def _tick(self, _widget, clock) -> bool:
+        now = clock.get_frame_time()
+        dt = 1 / 60 if not self._last_frame else min(0.08, (now - self._last_frame) / 1_000_000.0)
+        self._last_frame = now
+        target_hot = 1.0 if (self._hover or self.dragging) else 0.0
+        step = dt / 0.14
+        if self._hot_t < target_hot:
+            self._hot_t = min(target_hot, self._hot_t + step)
+        elif self._hot_t > target_hot:
+            self._hot_t = max(target_hot, self._hot_t - step)
+        if self.dragging or abs(self.position - self._shown_pos) > 3.0 or not self.length:
+            self._shown_pos = self.position
+        else:
+            self._shown_pos += (self.position - self._shown_pos) * min(1.0, dt * 14.0)
+            if abs(self.position - self._shown_pos) < 0.01:
+                self._shown_pos = self.position
+        self.queue_draw()
+        moving = abs(self._hot_t - target_hot) > 0.002 or abs(self.position - self._shown_pos) > 0.01
+        if not moving:
+            self._tick_id = 0
+            return False
+        return True
+
     def set_length(self, length: float) -> None:
         self.length = max(0.0, length)
+        if not self.length:
+            self._shown_pos = 0.0
         self.queue_draw()
 
     def set_position(self, position: float) -> None:
@@ -76,15 +110,24 @@ class SeekBar(Gtk.Widget):
             return
         pos = max(0.0, min(position, self.length)) if self.length else 0.0
         if abs(pos - self.position) > 0.01:
+            jump = abs(pos - self._shown_pos) > 3.0 or not self.get_mapped()
             self.position = pos
-            self.queue_draw()
+            if jump:
+                self._shown_pos = pos
+                self.queue_draw()
+            else:
+                self._kick()
 
     def usable(self) -> bool:
         return self.length > 0 and self.get_sensitive()
 
     def _set_hover(self, on: bool) -> None:
         self._hover = on
-        self.queue_draw()
+        if self.get_mapped():
+            self._kick()
+        else:
+            self._hot_t = 1.0 if (self._hover or self.dragging) else 0.0
+            self.queue_draw()
 
     # -------------------------------------------------------------------------------- pointer
     def _seconds_at(self, x: float) -> float:
@@ -97,13 +140,16 @@ class SeekBar(Gtk.Widget):
         self.dragging = True
         self._start_x = x
         self.position = self._seconds_at(x)
+        self._shown_pos = self.position
         self._on_preview(self.position)
+        self._kick()
         self.queue_draw()
 
     def _update(self, _gesture, dx: float, _dy: float) -> None:
         if not self.dragging:
             return
         self.position = self._seconds_at(self._start_x + dx)
+        self._shown_pos = self.position
         self._on_preview(self.position)
         self.queue_draw()
 
@@ -111,7 +157,9 @@ class SeekBar(Gtk.Widget):
         if not self.dragging:
             return
         self.position = self._seconds_at(self._start_x + dx)
+        self._shown_pos = self.position
         self.dragging = False
+        self._kick()
         self.queue_draw()
         self._on_commit(self.position)
 
@@ -146,11 +194,12 @@ class SeekBar(Gtk.Widget):
             return
         colour = self.get_color()
         alpha = 0.45 if not self.get_sensitive() else 1.0
-        hot = self._hover or self.dragging
-        thick = TRACK_HOT if hot else TRACK
+        t = self._hot_t
+        eased = t * t * (3.0 - 2.0 * t)
+        thick = TRACK + (TRACK_HOT - TRACK) * eased
         pad = KNOB / 2
         usable = max(1.0, w - 2 * pad)
-        frac = (self.position / self.length) if self.length else 0.0
+        frac = (self._shown_pos / self.length) if self.length else 0.0
         frac = max(0.0, min(1.0, frac))
         top = (h - thick) / 2.0
 
@@ -169,12 +218,15 @@ class SeekBar(Gtk.Widget):
         fill.red, fill.green, fill.blue, fill.alpha = colour.red, colour.green, colour.blue, colour.alpha * alpha
         pill(pad, usable, track)
         pill(pad, usable * frac, fill)
-        if hot and self.length:
+        if eased > 0.01 and self.length:
             cx = pad + usable * frac
+            k = KNOB * (0.55 + 0.45 * eased)
+            knob_col = Gdk.RGBA()
+            knob_col.red, knob_col.green, knob_col.blue, knob_col.alpha = fill.red, fill.green, fill.blue, fill.alpha * eased
             rr = Gsk.RoundedRect()
-            rr.init_from_rect(Graphene.Rect().init(cx - KNOB / 2, (h - KNOB) / 2, KNOB, KNOB), KNOB / 2)
+            rr.init_from_rect(Graphene.Rect().init(cx - k / 2, (h - k) / 2, k, k), k / 2)
             snapshot.push_rounded_clip(rr)
-            snapshot.append_color(fill, Graphene.Rect().init(cx - KNOB / 2, (h - KNOB) / 2, KNOB, KNOB))
+            snapshot.append_color(knob_col, Graphene.Rect().init(cx - k / 2, (h - k) / 2, k, k))
             snapshot.pop()
         root = self.get_root()
         if self.has_focus() and isinstance(root, Gtk.Window) and root.get_focus_visible():

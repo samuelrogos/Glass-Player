@@ -1,9 +1,9 @@
 {
   "client_id": "d27e28ab7ff14e73815394b0d782c311",
-  "access_token": "BQAvQi2olq8uKZr6U1eIVPhk-JGBji6VkUuMuEpGK5Fgrec_xHEO5Tp4RVzorR1hPYMsMij_zzUm-U7dTrWRll1UXTwT3YUqU0L7S5q0TaFmoc9d7J4qVkSNed51Bg-dij0ykxfNCpFTXkoxEy78JIomMJQ00ZHvHB8K8WYNfMZU2R1ym-MHcWp6QDMeAIlos6qlCiSxjAV0whZlTfXlRZvXfJlAmKkdcazjSM5NAtHqTu9pjqmjw_mMGxSB3Ju9cIwqa-WkEJOgGhYT_RIc-0AdMw6Z5QHjP4W7gQzv",
-  "expires_at": 1795620282.6784377,
-  "refresh_token": "AQDcjX7cdfCKErOzPeozkGZMg17hAX5LtJO_s24kQGW3YsVxFZQgVFepal0wIiQiuFbrJFZGvQLSjzTArS750gKPUlqUIE3_-kqgGOpPLHEQDh4kRVQSu_PpdkWeoh9sxkM",
-  "scope": "playlist-read-private playlist-read-collaborative user-modify-playback-state user-library-read user-read-playback-state",
+  "access_token": "BQAOP5MYjLmc13IhfOBVf1pvV-JMRCkoQ7sph1uHTujcNSdy0TzR5BWLQ0DnA9ABYEnjLvMXACeSbhWwoI-aTPFMgDfqGXllKzsqgZwGo4nfwjYYfJRBaZAoK-CrRpY_sreirrhH1xy8UcbBeY08SfX6RydWNIFFXQAzblKg9OQ6ub0qf3MJUZZT8Y-ccCho23mCqWSIx9nGFgzG7bpdqWtRvtu0kCsNnwPqrgU2zPTu0QwQS5tjqZkB3zckwLln4-OxTe2kCWpjbI-32pdYVL3eNQbt32UMBJRxLz88wfSmFZ2YjbfrulI7ZjTR2yCxu3CJwwFK2CxZ-fqTEg0f_WWYJRTlgfG9kJVXzIGa7lFFuaiMCjzvSJwuevc",
+  "expires_at": 1795701053.7857769,
+  "refresh_token": "AQBQ6UGrk4GHLyjDG7ZOTK6g3A3ZDqdP8rJ5mHqB96Ej_5xL0LkHw8IFojCQacfqKNelWC59em9NGTZjnIfw5AgEvqH1InDQp8bkfei_mTB3Se6loLXdjs5p9LDOth-Zh68",
+  "scope": "playlist-read-private playlist-read-collaborative user-follow-modify user-modify-playback-state user-library-read user-follow-read user-library-modify playlist-modify-private playlist-modify-public user-read-playback-state",
   "user_id": "31e5oouz3qqed27ukqt5cj3dxtm4",
   "user_name": "Samuel"
 }

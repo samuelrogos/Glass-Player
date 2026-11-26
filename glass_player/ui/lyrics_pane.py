@@ -56,7 +56,7 @@ class LyricsPane(Gtk.Stack):
         self.base_scale = 1.0
         self.on_find_other = on_find_other
         self.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self.set_transition_duration(140)
+        self.set_transition_duration(220)
         self.set_hexpand(True)
         self.set_vexpand(True)
 

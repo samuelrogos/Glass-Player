@@ -91,9 +91,10 @@ list.nav > row {
   border: 1px solid transparent;
   background-color: transparent;
   color: $subtext1;
-  transition: background-color 140ms ease, box-shadow 140ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-list.nav > row:hover { background-color: rgba(255,255,255,0.07); }
+list.nav > row:hover { background-color: rgba(255,255,255,0.07); transform: translateX(2px); }
+list.nav > row:active { transform: translateX(1px) scale(0.985); }
 list.nav > row:selected {
   color: $text;
   background-color: rgba(255,255,255,0.10);
@@ -102,11 +103,17 @@ list.nav > row:selected {
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.40), 0 8px 20px rgba(0,0,0,0.22);
 }
 list.nav > row:focus-visible { outline: 2px solid rgba($blue_rgb, 0.65); outline-offset: -2px; }
-.nav-label { font-weight: 600; }
+.nav-label { font-weight: 600; transition: color 180ms ease; }
 list.nav > row.header, .nav-rule { min-height: 1px; background-color: rgba(255,255,255,0.08); margin: 6px 12px; }
-.folder-icon { color: $subtext0; }
-button.pin-btn { min-width: 24px; min-height: 24px; padding: 0; border-radius: 999px; background: none; border: none; box-shadow: none; color: $overlay1; transition: opacity 120ms ease; }
-button.pin-btn:hover { background-color: rgba(255,255,255,0.14); color: $text; }
+.folder-icon { color: $subtext0; transition: color 180ms ease; }
+list.nav > row:hover .folder-icon { color: $text; }
+button.pin-btn {
+  min-width: 24px; min-height: 24px; padding: 0; border-radius: 999px;
+  background: none; border: none; box-shadow: none; color: $overlay1;
+  transition: opacity 180ms ease, background-color 160ms ease, color 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+button.pin-btn:hover { background-color: rgba(255,255,255,0.14); color: $text; transform: scale(1.12); }
+button.pin-btn:active { transform: scale(0.90); }
 button.pin-btn.on { color: $blue; }
 button.mini { min-width: 26px; min-height: 26px; padding: 0; }
 .nav-sub { font-size: 11px; color: $overlay1; }
@@ -117,7 +124,9 @@ button.mini { min-width: 26px; min-height: 26px; padding: 0; }
   border: 1px solid rgba(255,255,255,0.16);
   color: rgba(255,255,255,0.95);
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.38), inset 0 -1px 0 rgba(0,0,0,0.22), 0 4px 10px rgba(0,0,0,0.32);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease;
 }
+list.nav > row:hover .tile { transform: scale(1.06); }
 .tile-now      { background-image: linear-gradient(145deg, $tile_now_top, $tile_now_bottom); }
 .tile-liked    { background-image: linear-gradient(145deg, $tile_liked_top, $tile_liked_bottom); }
 .tile-queue    { background-image: linear-gradient(145deg, $tile_queue_top, $tile_queue_bottom); }
@@ -129,7 +138,9 @@ button.mini { min-width: 26px; min-height: 26px; padding: 0; }
   background-color: rgba(255,255,255,0.08);
   color: $overlay1;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 3px 8px rgba(0,0,0,0.26);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+list.nav > row:hover .pl-thumb { transform: scale(1.05); }
 
 .app-mark {
   min-width: 34px; min-height: 34px;
@@ -138,6 +149,7 @@ button.mini { min-width: 26px; min-height: 26px; padding: 0; }
   color: #f2f4fb;
   background-image: linear-gradient(155deg, #3c3f4d, #1c1e27);
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.40);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease;
 }
 
 /* --------------------------------------------------------------- page chrome */
@@ -178,6 +190,7 @@ list.glass-list > row:focus-visible { outline: 2px solid rgba($blue_rgb, 0.6); o
   color: $subtext1;
   background-color: rgba(255,255,255,0.10);
   border: 1px solid rgba(255,255,255,0.08);
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
 }
 .chip.ok { color: $green; background-color: rgba($green_rgb, 0.14); border-color: rgba($green_rgb, 0.18); }
 .chip.warn { color: $yellow; background-color: rgba($yellow_rgb, 0.13); border-color: rgba($yellow_rgb, 0.18); }
@@ -198,11 +211,11 @@ button.btn {
   font-weight: 600;
   text-shadow: none;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), 0 4px 12px rgba(0,0,0,0.18);
-  transition: box-shadow 120ms ease, opacity 120ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease, opacity 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-button.btn:hover { background-image: linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.12)); }
-button.btn:active { background-image: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.12)); box-shadow: inset 0 1px 3px rgba(0,0,0,0.28); }
-button.btn:disabled { opacity: 0.42; }
+button.btn:hover { background-image: linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.12)); transform: translateY(-1px); }
+button.btn:active { background-image: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.12)); box-shadow: inset 0 1px 3px rgba(0,0,0,0.28); transform: scale(0.96); }
+button.btn:disabled { opacity: 0.42; transform: none; }
 button.btn:focus-visible { outline: 2px solid rgba($blue_rgb, 0.7); outline-offset: 2px; }
 
 button.btn.accent {
@@ -211,11 +224,19 @@ button.btn.accent {
   background-image: linear-gradient(180deg, $lavender, $blue);
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.60), 0 8px 20px rgba($blue_rgb, 0.34);
 }
-button.btn.accent:hover { background-image: linear-gradient(180deg, #c8cfff, #9bc2fb); }
-button.btn.accent:active { background-image: linear-gradient(180deg, #8a99f0, #78a6ef); }
+button.btn.accent:hover { background-image: linear-gradient(180deg, #c8cfff, #9bc2fb); box-shadow: inset 0 1px 0 rgba(255,255,255,0.70), 0 10px 24px rgba($blue_rgb, 0.42); }
+button.btn.accent:active { background-image: linear-gradient(180deg, #8a99f0, #78a6ef); transform: scale(0.96); }
+button.btn.saved {
+  color: $green;
+  border-color: rgba($green_rgb, 0.34);
+  background-color: rgba($green_rgb, 0.12);
+  background-image: linear-gradient(180deg, rgba($green_rgb, 0.18), rgba($green_rgb, 0.08));
+}
+button.btn.saved:hover { background-image: linear-gradient(180deg, rgba($green_rgb, 0.25), rgba($green_rgb, 0.12)); }
 button.btn.danger { color: $red; }
 button.btn.ghost { background-image: none; border-color: transparent; box-shadow: none; }
-button.btn.ghost:hover { background-color: rgba(255,255,255,0.10); background-image: none; }
+button.btn.ghost:hover { background-color: rgba(255,255,255,0.10); background-image: none; transform: none; }
+button.btn.ghost:active { transform: scale(0.96); }
 button.btn.icon { padding: 0; min-width: 34px; min-height: 34px; }
 button.btn.close:hover { background-color: rgba($red_rgb, 0.22); color: $red; }
 
@@ -229,11 +250,11 @@ button.tbtn {
   background-color: transparent;
   box-shadow: none;
   color: rgba(255,255,255,0.86);
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color 180ms ease, color 260ms ease, box-shadow 180ms ease, opacity 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-button.tbtn:hover { background-color: rgba(255,255,255,0.12); color: #ffffff; }
-button.tbtn:active { background-color: rgba(255,255,255,0.20); }
-button.tbtn:disabled { opacity: 0.35; }
+button.tbtn:hover { background-color: rgba(255,255,255,0.12); color: #ffffff; transform: scale(1.08); }
+button.tbtn:active { background-color: rgba(255,255,255,0.20); transform: scale(0.92); }
+button.tbtn:disabled { opacity: 0.35; transform: none; }
 button.tbtn:focus-visible { outline: 2px solid rgba(255,255,255,0.7); outline-offset: 1px; }
 button.tbtn.play {
   min-width: 46px; min-height: 46px;
@@ -242,11 +263,15 @@ button.tbtn.play {
   background-image: linear-gradient(180deg, rgba(255,255,255,0.97), rgba(214,220,242,0.90));
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 6px 18px rgba(0,0,0,0.34);
 }
-button.tbtn.play:hover { background-image: linear-gradient(180deg, #ffffff, #e4e8f8); }
-button.tbtn.play:active { background-image: linear-gradient(180deg, #d6dcf2, #c4cbe6); }
+button.tbtn.play:hover { background-image: linear-gradient(180deg, #ffffff, #e4e8f8); transform: scale(1.06); box-shadow: inset 0 1px 0 #ffffff, 0 8px 22px rgba(0,0,0,0.40); }
+button.tbtn.play:active { background-image: linear-gradient(180deg, #d6dcf2, #c4cbe6); transform: scale(0.94); }
 button.tbtn.small { min-width: 30px; min-height: 30px; }
 button.tbtn.flat-cover { border-radius: 14px; min-width: 0; min-height: 0; padding: 2px; }
+button.tbtn.flat-cover:hover { transform: scale(1.05); }
+button.tbtn.flat-cover:active { transform: scale(0.96); }
 button.tbtn.small.play { min-width: 36px; min-height: 36px; }
+button.tbtn.liked { color: $pink; }
+button.tbtn.liked:hover { color: #ffd4f2; }
 
 /* ------------------------------------------------------------------ switches */
 switch {
@@ -257,7 +282,7 @@ switch {
   border: 1px solid rgba(255,255,255,0.16);
   box-shadow: inset 0 1px 3px rgba(0,0,0,0.30);
   color: transparent;
-  transition: background-color 160ms ease, box-shadow 160ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
 switch:checked {
   background-image: linear-gradient(180deg, $lavender, $blue);
@@ -272,7 +297,10 @@ switch slider {
   background-image: linear-gradient(180deg, #ffffff, #dde1f2);
   border: 1px solid rgba(255,255,255,0.70);
   box-shadow: 0 2px 7px rgba(0,0,0,0.38);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
 }
+switch:hover slider { transform: scale(1.06); }
+switch:active slider { transform: scale(0.94); }
 switch:focus-visible { outline: 2px solid rgba($blue_rgb, 0.7); outline-offset: 2px; }
 
 /* -------------------------------------------------------------------- sliders */
@@ -283,6 +311,7 @@ scale trough {
   border: none;
   background-color: rgba(255,255,255,0.14);
   box-shadow: inset 0 1px 2px rgba(0,0,0,0.32);
+  transition: min-height 160ms ease, background-color 160ms ease;
 }
 scale highlight {
   margin: 0;
@@ -291,6 +320,7 @@ scale highlight {
   border: none;
   background-image: linear-gradient(90deg, $lavender, $blue);
   box-shadow: 0 0 12px rgba($blue_rgb, 0.35);
+  transition: min-height 160ms ease, background-color 160ms ease;
 }
 scale slider {
   min-width: 24px; min-height: 24px;
@@ -300,7 +330,10 @@ scale slider {
   border: 1px solid rgba(255,255,255,0.72);
   box-shadow: 0 3px 10px rgba(0,0,0,0.40);
   outline-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease, opacity 160ms ease;
 }
+scale:hover slider { transform: scale(1.14); }
+scale:active slider { transform: scale(1.04); }
 scale:disabled { opacity: 0.45; }
 
 /* the playback progress bar: thin, white, a knob only while you hover it */
@@ -315,7 +348,7 @@ scale.progress slider {
   border: none;
   box-shadow: 0 1px 6px rgba(0,0,0,0.45);
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 scale.progress:hover slider, scale.progress:active slider { opacity: 1; }
 scale.progress:hover trough, scale.progress:hover highlight { min-height: 7px; }
@@ -338,8 +371,10 @@ entry {
   background-color: rgba(0,0,0,0.24);
   border: 1px solid rgba(255,255,255,0.14);
   box-shadow: inset 0 1px 3px rgba(0,0,0,0.32);
+  transition: border-color 180ms ease, box-shadow 200ms ease, background-color 180ms ease;
 }
-entry:focus-within { border-color: rgba($blue_rgb, 0.85); box-shadow: inset 0 1px 3px rgba(0,0,0,0.32), 0 0 0 3px rgba($blue_rgb, 0.22); }
+entry:hover { border-color: rgba(255,255,255,0.24); }
+entry:focus-within { border-color: rgba($blue_rgb, 0.85); background-color: rgba(0,0,0,0.30); box-shadow: inset 0 1px 3px rgba(0,0,0,0.32), 0 0 0 3px rgba($blue_rgb, 0.22); }
 entry selection { background-color: rgba($blue_rgb, 0.45); color: $text; }
 entry placeholder { color: $overlay1; }
 
@@ -361,8 +396,10 @@ entry placeholder { color: $overlay1; }
   box-shadow: none;
   color: $subtext0;
   font-weight: 600;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.seg button:hover { color: $text; }
+.seg button:hover { color: $text; background-color: rgba(255,255,255,0.06); }
+.seg button:active { transform: scale(0.96); }
 .seg button:checked {
   color: $text;
   border-color: rgba(255,255,255,0.20);
@@ -420,7 +457,7 @@ listview.tracks > row {
   margin: 1px 6px;
   border-radius: 12px;
   background-color: transparent;
-  transition: background-color 120ms ease;
+  transition: background-color 180ms ease;
 }
 listview.tracks > row:hover { background-color: rgba(255,255,255,0.07); }
 listview.tracks > row:selected { background-color: rgba(255,255,255,0.13); }
@@ -431,20 +468,20 @@ list.queue-list > row {
   margin: 1px 6px;
   border-radius: 12px;
   background-color: transparent;
-  transition: background-color 120ms ease;
+  transition: background-color 180ms ease;
 }
 list.queue-list > row:hover { background-color: rgba(255,255,255,0.07); }
 list.queue-list > row:focus-visible { outline: 2px solid rgba($blue_rgb, 0.6); outline-offset: -2px; }
 .top-search { min-height: 34px; border-radius: 999px; }
 .trow { padding: 6px 12px; }
-.trow-index { font-size: 13px; color: $overlay1; font-feature-settings: "tnum"; min-width: 28px; }
-.trow-title { font-size: 14px; font-weight: 600; color: $text; }
-.trow-sub { font-size: 12px; color: $subtext0; }
-.trow-album { font-size: 13px; color: $subtext0; }
+.trow-index { font-size: 13px; color: $overlay1; font-feature-settings: "tnum"; min-width: 28px; transition: color 320ms ease; }
+.trow-title { font-size: 14px; font-weight: 600; color: $text; transition: color 320ms ease; }
+.trow-sub { font-size: 12px; color: $subtext0; transition: color 160ms ease; }
+.trow-album { font-size: 13px; color: $subtext0; transition: color 160ms ease; }
 .trow-dur { font-size: 13px; color: $subtext0; font-feature-settings: "tnum"; }
 .trow.current .trow-title, .trow.current .trow-index { color: $blue; }
 .trow.unplayable { opacity: 0.45; }
-.trow-thumb { border-radius: 8px; background-color: rgba(255,255,255,0.08); box-shadow: 0 2px 6px rgba(0,0,0,0.30); }
+.trow-thumb { border-radius: 8px; background-color: rgba(255,255,255,0.08); box-shadow: 0 2px 6px rgba(0,0,0,0.30); transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
 .trow-playing { color: $blue; }
 .trow-tag {
   font-size: 10px; font-weight: 700; letter-spacing: 1px; color: $subtext0;
@@ -457,18 +494,57 @@ menubutton.sort-btn > button {
   background-image: linear-gradient(180deg, rgba(255,255,255,0.17), rgba(255,255,255,0.07));
   color: $text; text-shadow: none;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), 0 4px 12px rgba(0,0,0,0.18);
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 menubutton.sort-btn > button:hover { background-image: linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.12)); }
+menubutton.sort-btn > button:active { transform: scale(0.96); }
 menubutton.sort-btn > button:checked { background-image: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.12)); }
 .sort-label { font-weight: 600; }
 .tile-liked-big { background-image: linear-gradient(145deg, $tile_liked_top, $tile_liked_bottom); }
 .tile-search-big { background-image: linear-gradient(145deg, $tile_now_top, $tile_now_bottom); }
 .cover-heart { color: rgba(255,255,255,0.92); }
 
+/* ----------------------------------------------------------- search, album & artist */
+button.media-card {
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.09);
+  background-color: rgba(255,255,255,0.045);
+  background-image: linear-gradient(160deg, rgba(255,255,255,0.09), rgba(255,255,255,0.015) 55%, rgba(255,255,255,0.0));
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,0.18), 0 8px 22px rgba(0,0,0,0.20);
+  transition: background-color 200ms ease, border-color 200ms ease, box-shadow 220ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+button.media-card:hover {
+  background-color: rgba(255,255,255,0.10);
+  border-color: rgba(255,255,255,0.22);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,0.28), 0 14px 30px rgba(0,0,0,0.32);
+  transform: translateY(-3px);
+}
+button.media-card:active { background-color: rgba(255,255,255,0.14); transform: translateY(-1px) scale(0.98); }
+.media-card-title { font-size: 13px; font-weight: 700; color: $text; }
+.media-card-sub { font-size: 11px; color: $subtext0; }
+.card-cover { border-radius: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.34); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.artist-avatar { border-radius: 999px; box-shadow: 0 8px 22px rgba(0,0,0,0.36); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+button.media-card:hover .card-cover, button.media-card:hover .artist-avatar { transform: scale(1.035); }
+.card-art-bg { background-color: rgba(255,255,255,0.08); }
+button.link-btn {
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  border: none;
+  background: none;
+  background-image: none;
+  box-shadow: none;
+}
+button.link-btn label, .clickable-meta { transition: color 160ms ease; }
+button.link-btn:hover label { text-decoration: underline; color: $text; }
+.clickable-meta:hover { text-decoration: underline; color: $text; }
+.album-artist-link { font-size: 15px; font-weight: 700; color: $text; }
+
 /* ----------------------------------------------------------- player bar (window) */
-.player-bar { border-radius: 26px; padding: 8px 14px; min-height: 60px; }
-.bar-title { font-size: 13px; font-weight: 700; color: #ffffff; }
-.bar-artist { font-size: 12px; color: rgba(255,255,255,0.65); }
+.player-bar { border-radius: 26px; padding: 8px 14px; min-height: 60px; transition: background-color 480ms ease; }
+.bar-title { font-size: 13px; font-weight: 700; color: #ffffff; transition: color 160ms ease; }
+.bar-artist { font-size: 12px; color: rgba(255,255,255,0.65); transition: color 160ms ease; }
 
 /* ------------------------------------------------------------------ fullscreen */
 .fs-root { background-color: #000000; }
@@ -483,6 +559,7 @@ menubutton.sort-btn > button:checked { background-image: linear-gradient(180deg,
   /* no outer shadow: the revealers around these boxes clip it to a square at the corners */
   box-shadow: inset 1px 1px 0 rgba(255,255,255,0.38),
               inset -1px -1px 0 rgba(255,255,255,0.09);
+  transition: background-color 480ms ease;
 }
 .fs-root .cover.xl { box-shadow: none; }
 .fs-panel { border-radius: 30px; }
@@ -522,8 +599,8 @@ popover > contents {
 
 /* --------------------------------------------------------- scrollbars, misc */
 scrollbar { background: transparent; border: none; }
-scrollbar slider { min-width: 6px; min-height: 40px; border-radius: 999px; background-color: rgba(255,255,255,0.26); }
-scrollbar slider:hover { background-color: rgba(255,255,255,0.44); }
+scrollbar slider { min-width: 6px; min-height: 40px; border-radius: 999px; background-color: rgba(255,255,255,0.26); transition: background-color 180ms ease, min-width 180ms ease; }
+scrollbar slider:hover { background-color: rgba(255,255,255,0.48); min-width: 8px; }
 tooltip, tooltip.background {
   border-radius: 10px;
   color: $text;

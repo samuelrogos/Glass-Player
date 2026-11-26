@@ -65,11 +65,40 @@ class Track:
     position: int = -1            # place inside the playlist, counting every row (what Spotify's offset means)
     context_uri: str = ""         # set on a local file found in a playlist and shown elsewhere: play it from there
     context_name: str = ""        # …and the name of that playlist
+    album_id: str = ""            # Spotify album id (for opening Album view)
+    artist_ids: tuple[tuple[str, str], ...] = ()   # ((artist_id, artist_name), ...) for opening Artist view
 
     @property
     def ident(self) -> str:
         """What 'is this the song that is playing?' compares: the Spotify id, or title + artist for local files."""
         return track_ident(self.uri, self.name, self.artists)
+
+
+@dataclass
+class Album:
+    id: str
+    name: str
+    uri: str
+    artists: str = ""
+    artist_ids: tuple[tuple[str, str], ...] = ()
+    image_url: str = ""
+    release_date: str = ""
+    total_tracks: int = 0
+    album_type: str = "album"     # album | single | compilation
+    label: str = ""
+
+    @property
+    def year(self) -> str:
+        return self.release_date[:4] if len(self.release_date) >= 4 else self.release_date
+
+
+@dataclass
+class Artist:
+    id: str
+    name: str
+    uri: str
+    image_url: str = ""
+    genres: tuple[str, ...] = ()
 
 # ------------------------------------------------------------------------- parsing
 
@@ -96,7 +125,51 @@ def parse_playlist(d: dict, me_id: str = "") -> Optional[Playlist]:
         owner_id=owner_id, owner_name=str(owner.get("display_name") or owner_id), image_url=pick_image(d.get("images")),
         total=total, readable=readable, snapshot=str(d.get("snapshot_id") or ""))
 
-def parse_track(row: Any) -> Optional[Track]:
+def _parse_artists(raw: Any) -> tuple[str, tuple[tuple[str, str], ...]]:
+    names: list[str] = []
+    pairs: list[tuple[str, str]] = []
+    for a in raw if isinstance(raw, list) else []:
+        if isinstance(a, dict) and a.get("name"):
+            name = str(a["name"])
+            names.append(name)
+            if a.get("id"):
+                pairs.append((str(a["id"]), name))
+    return ", ".join(names), tuple(pairs)
+
+
+def parse_album(d: Any) -> Optional[Album]:
+    if not isinstance(d, dict) or not d.get("id"):
+        return None
+    artists, artist_ids = _parse_artists(d.get("artists"))
+    total = d.get("total_tracks")
+    return Album(
+        id=str(d["id"]),
+        name=str(d.get("name") or "Untitled"),
+        uri=str(d.get("uri") or f"spotify:album:{d['id']}"),
+        artists=artists,
+        artist_ids=artist_ids,
+        image_url=pick_image(d.get("images"), want=300),
+        release_date=str(d.get("release_date") or ""),
+        total_tracks=int(total) if isinstance(total, int) else 0,
+        album_type=str(d.get("album_type") or "album").lower(),
+        label=str(d.get("label") or ""),
+    )
+
+
+def parse_artist(d: Any) -> Optional[Artist]:
+    if not isinstance(d, dict) or not d.get("id"):
+        return None
+    genres = tuple(str(g) for g in (d.get("genres") or []) if isinstance(g, str) and g)
+    return Artist(
+        id=str(d["id"]),
+        name=str(d.get("name") or "Unknown Artist"),
+        uri=str(d.get("uri") or f"spotify:artist:{d['id']}"),
+        image_url=pick_image(d.get("images"), want=300),
+        genres=genres,
+    )
+
+
+def parse_track(row: Any, fallback_album: Optional[Album] = None) -> Optional[Track]:
     """A track from a playlist row, a saved-track row or a bare track object. None for episodes and gaps."""
     if not isinstance(row, dict):
         return None
@@ -116,12 +189,16 @@ def parse_track(row: Any) -> Optional[Track]:
     if not item.get("id") and not is_local:
         return None
     album = item.get("album") if isinstance(item.get("album"), dict) else {}
-    artists = ", ".join(str(a.get("name")) for a in item.get("artists", []) if isinstance(a, dict) and a.get("name"))
+    artists, artist_ids = _parse_artists(item.get("artists"))
     added = row.get("added_at") if row is not item else None
+    album_name = str(album.get("name") or (fallback_album.name if fallback_album else ""))
+    album_id = str(album.get("id") or (fallback_album.id if fallback_album else ""))
+    image_url = pick_image(album.get("images"), want=60) or (fallback_album.image_url if fallback_album else "")
     return Track(
-        uri=str(uri), name=str(item.get("name") or ""), artists=artists, album=str(album.get("name") or ""),
-        duration_ms=int(item.get("duration_ms") or 0), image_url=pick_image(album.get("images"), want=60),
-        playable=bool(item.get("is_playable", True)), added_at=str(added or ""), is_local=is_local)
+        uri=str(uri), name=str(item.get("name") or ""), artists=artists, album=album_name,
+        duration_ms=int(item.get("duration_ms") or 0), image_url=image_url,
+        playable=bool(item.get("is_playable", True)), added_at=str(added or ""), is_local=is_local,
+        album_id=album_id, artist_ids=artist_ids)
 
 def play_body(context_uri: str | None = None, uris: list[str] | None = None, offset_uri: str | None = None,
               position_ms: int | None = None, offset_position: int | None = None) -> dict:
@@ -283,6 +360,14 @@ class Spotify:
                 place += 1
             yield found, total
 
+    def saved_tracks_head(self) -> tuple[int, str, str]:
+        """Lightweight check of Liked Songs: (total, newest_uri, newest_added_at) in a single limit=1 call."""
+        page = self._request("GET", "/me/tracks", {"limit": 1, "offset": 0}) or {}
+        rows = page.get("items") if isinstance(page.get("items"), list) else []
+        total = page.get("total") if isinstance(page.get("total"), int) else len(rows)
+        first = parse_track(rows[0]) if rows else None
+        return total, (first.uri if first else ""), (first.added_at if first else "")
+
     # -- player
     def devices(self) -> list[dict]:
         d = self._request("GET", "/me/player/devices") or {}
@@ -394,9 +479,141 @@ class Spotify:
         total = block.get("total") if isinstance(block.get("total"), int) else offset + len(rows)
         return [t for t in (parse_track(r) for r in rows) if t], total
 
+    def search_all(self, query: str, offset: int = 0) -> dict[str, Any]:
+        """Search tracks, albums and artists in a single request (limit=10 per type for Development Mode)."""
+        q = " ".join(query.split())[:200]
+        empty = {"tracks": [], "tracks_total": 0, "albums": [], "artists": []}
+        if not q:
+            return empty
+        d = self._request("GET", "/search", {
+            "q": q, "type": "track,album,artist", "limit": SEARCH_PAGE, "offset": max(0, int(offset)),
+        }) or {}
+        tb = d.get("tracks") if isinstance(d.get("tracks"), dict) else {}
+        t_rows = tb.get("items") if isinstance(tb.get("items"), list) else []
+        ab = d.get("albums") if isinstance(d.get("albums"), dict) else {}
+        a_rows = ab.get("items") if isinstance(ab.get("items"), list) else []
+        rb = d.get("artists") if isinstance(d.get("artists"), dict) else {}
+        r_rows = rb.get("items") if isinstance(rb.get("items"), list) else []
+        return {
+            "tracks": [t for t in (parse_track(r) for r in t_rows) if t],
+            "tracks_total": tb.get("total") if isinstance(tb.get("total"), int) else offset + len(t_rows),
+            "albums": [a for a in (parse_album(r) for r in a_rows) if a],
+            "artists": [a for a in (parse_artist(r) for r in r_rows) if a],
+        }
+
+    def track(self, track_id: str) -> Optional[Track]:
+        """Fetch a single track (used to resolve album/artist IDs for the currently playing song)."""
+        if not track_id:
+            return None
+        d = self._request("GET", f"/tracks/{urllib.parse.quote(track_id)}")
+        return parse_track(d) if isinstance(d, dict) else None
+
+    def album(self, album_id: str) -> tuple[Optional[Album], list[Track]]:
+        """Album metadata and all of its tracks (in disc/track order)."""
+        d = self._request("GET", f"/albums/{urllib.parse.quote(album_id)}")
+        alb = parse_album(d)
+        if alb is None or not isinstance(d, dict):
+            return None, []
+        tb = d.get("tracks") if isinstance(d.get("tracks"), dict) else {}
+        items = list(tb.get("items")) if isinstance(tb.get("items"), list) else []
+        total = tb.get("total") if isinstance(tb.get("total"), int) else len(items)
+        tracks: list[Track] = []
+        for idx, row in enumerate(items):
+            t = parse_track(row, fallback_album=alb)
+            if t:
+                t.position = idx
+                tracks.append(t)
+        offset = len(items)
+        page_size = 50
+        while offset < total and offset < MAX_ITEMS:
+            try:
+                page = self._request("GET", f"/albums/{urllib.parse.quote(album_id)}/tracks",
+                                     {"limit": page_size, "offset": offset}) or {}
+            except SpotifyError as exc:
+                if exc.status == 400 and page_size > SEARCH_PAGE:
+                    page_size = SEARCH_PAGE
+                    continue
+                break
+            more = page.get("items") if isinstance(page.get("items"), list) else []
+            if not more:
+                break
+            for row in more:
+                t = parse_track(row, fallback_album=alb)
+                if t:
+                    t.position = offset
+                    tracks.append(t)
+                offset += 1
+        return alb, tracks
+
+    def artist(self, artist_id: str) -> Optional[Artist]:
+        """Fetch an artist's profile (name, image, genres)."""
+        d = self._request("GET", f"/artists/{urllib.parse.quote(artist_id)}")
+        return parse_artist(d) if isinstance(d, dict) else None
+
+    def artist_albums(self, artist_id: str, max_pages: int = 4) -> list[Album]:
+        """Albums and singles by `artist_id` (uses limit=10 per page for Development Mode compatibility)."""
+        seen: set[tuple[str, str]] = set()
+        out: list[Album] = []
+        offset = 0
+        for _ in range(max_pages):
+            page = self._request("GET", f"/artists/{urllib.parse.quote(artist_id)}/albums", {
+                "include_groups": "album,single", "limit": SEARCH_PAGE, "offset": offset,
+            }) or {}
+            rows = page.get("items") if isinstance(page.get("items"), list) else []
+            if not rows:
+                break
+            for r in rows:
+                alb = parse_album(r)
+                if alb is None:
+                    continue
+                dedupe = (alb.album_type, alb.name.casefold().strip())
+                if dedupe not in seen:
+                    seen.add(dedupe)
+                    out.append(alb)
+            offset += len(rows)
+            total = page.get("total") if isinstance(page.get("total"), int) else offset
+            if len(rows) < SEARCH_PAGE or offset >= total:
+                break
+        return out
+
+    def artist_tracks(self, artist_id: str, artist_name: str) -> list[Track]:
+        """Popular tracks by `artist_id` via Search (since /artists/{id}/top-tracks was removed in Dev Mode)."""
+        if not artist_name.strip():
+            return []
+        q = f'artist:"{artist_name.strip()}"'
+        rows, _total = self.search_tracks(q, offset=0)
+        matched = [t for t in rows if any(aid == artist_id for aid, _ in t.artist_ids)]
+        if matched:
+            return matched
+        low = artist_name.casefold().strip()
+        return [t for t in rows if low in t.artists.casefold()] or rows
+
     def set_shuffle(self, state: bool) -> None:
         params: dict = {"state": "true" if state else "false"}
         device = self.local_device_id()
         if device:
             params["device_id"] = device
         self._request("PUT", "/me/player/shuffle", params)
+
+    # -- library (unified Feb 2026 endpoints: tracks, albums, artists, playlists)
+    def library_contains(self, uris: list[str]) -> list[bool]:
+        """Check whether each Spotify URI is saved/followed in the user's library."""
+        clean = [u for u in uris if u]
+        if not clean:
+            return []
+        res = self._request("GET", "/me/library/contains", {"uris": ",".join(clean[:40])})
+        if isinstance(res, list):
+            return [bool(x) for x in res]
+        return [False] * len(clean)
+
+    def library_save(self, uris: list[str]) -> None:
+        """Save/follow one or more Spotify URIs (tracks, albums, artists, playlists) into the library."""
+        clean = [u for u in uris if u]
+        if clean:
+            self._request("PUT", "/me/library", {"uris": ",".join(clean[:40])})
+
+    def library_remove(self, uris: list[str]) -> None:
+        """Remove/unfollow one or more Spotify URIs from the library."""
+        clean = [u for u in uris if u]
+        if clean:
+            self._request("DELETE", "/me/library", {"uris": ",".join(clean[:40])})

@@ -83,16 +83,42 @@ class Thumb(Gtk.Widget):
         super().__init__()
         self.size = size
         self._tex: Optional[Gdk.Texture] = None
+        self._alpha = 1.0
+        self._tick_id = 0
+        self._last = 0
         self.set_overflow(Gtk.Overflow.HIDDEN)
         self.set_halign(Gtk.Align.START)
         self.set_valign(Gtk.Align.CENTER)
         for c in css:
             self.add_css_class(c)
 
-    def set_texture(self, tex: Optional[Gdk.Texture]) -> None:
-        if tex is not self._tex:
-            self._tex = tex
-            self.queue_draw()
+    def set_texture(self, tex: Optional[Gdk.Texture], animate: bool = True) -> None:
+        if tex is self._tex:
+            return
+        was_none = self._tex is None
+        self._tex = tex
+        if tex is not None and was_none and animate and self.get_mapped():
+            self._alpha = 0.0
+            if not self._tick_id:
+                self._last = 0
+                self._tick_id = self.add_tick_callback(self._tick)
+        else:
+            self._alpha = 1.0
+            if self._tick_id:
+                self.remove_tick_callback(self._tick_id)
+                self._tick_id = 0
+        self.queue_draw()
+
+    def _tick(self, _widget, clock) -> bool:
+        now = clock.get_frame_time()
+        if self._last:
+            self._alpha = min(1.0, self._alpha + (now - self._last) / 1_000_000.0 / 0.22)
+        self._last = now
+        done = self._alpha >= 1.0
+        if done:
+            self._tick_id = 0
+        self.queue_draw()
+        return not done
 
     def do_measure(self, orientation, for_size):
         return self.size, self.size, -1, -1
@@ -103,4 +129,10 @@ class Thumb(Gtk.Widget):
         if tex is None or w <= 0 or h <= 0:
             return
         x, y, rw, rh = cover_rect(tex.get_width(), tex.get_height(), w, h)
-        snapshot.append_texture(tex, Graphene.Rect().init(x, y, rw, rh))
+        if self._alpha < 1.0:
+            eased = 1.0 - (1.0 - self._alpha) ** 3
+            snapshot.push_opacity(eased)
+            snapshot.append_texture(tex, Graphene.Rect().init(x, y, rw, rh))
+            snapshot.pop()
+        else:
+            snapshot.append_texture(tex, Graphene.Rect().init(x, y, rw, rh))

@@ -26,7 +26,12 @@ from . import USER_AGENT, config, paths
 SCOPES = (
     "playlist-read-private",
     "playlist-read-collaborative",
+    "playlist-modify-private",
+    "playlist-modify-public",
     "user-library-read",
+    "user-library-modify",
+    "user-follow-read",
+    "user-follow-modify",
     "user-modify-playback-state",
     "user-read-playback-state",
 )
