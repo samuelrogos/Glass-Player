@@ -24,7 +24,7 @@ from .now_playing import NowPlayingPage
 from .queue_page import QueuePage
 from .settings_page import SettingsPage
 from .tracks_page import TracksPage
-from .widgets import CENTER, H, V, Toaster, box, button, icon, label, margins
+from .widgets import CENTER, H, V, Toaster, box, button, icon, label, margins, smooth_scroll
 
 MIN_GTK = (4, 10)
 PAGES = ("now", "liked", "settings", "queue")      # Ctrl+1 … Ctrl+4
@@ -250,7 +250,7 @@ class PlayerWindow(Gtk.ApplicationWindow):
         lib_head.append(self.folder_btn)
         side.append(lib_head)
         self.playlists = self._nav_list()
-        scroller = Gtk.ScrolledWindow()
+        scroller = smooth_scroll(Gtk.ScrolledWindow(), step=85.0)
         scroller.set_vexpand(True)
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         pl_box = box(V, 0)

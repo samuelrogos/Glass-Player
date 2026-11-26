@@ -18,7 +18,7 @@ from .. import lrc
 from ..engine import Engine
 from ..spotify_api import Track
 from . import thumbs
-from .widgets import CENTER, H, START, V, EmptyState, box, button, icon, label, margins, spinner
+from .widgets import CENTER, H, START, V, EmptyState, box, button, icon, label, margins, smooth_scroll, spinner
 
 
 class QueueRow(Gtk.ListBoxRow):
@@ -129,7 +129,7 @@ class QueuePage(Gtk.Box):
         self.list.set_selection_mode(Gtk.SelectionMode.NONE)
         self.list.set_activate_on_single_click(False)
         self.list.connect("row-activated", self._activated)
-        self.scroller = Gtk.ScrolledWindow()
+        self.scroller = smooth_scroll(Gtk.ScrolledWindow())
         self.scroller.set_child(self.list)
         self.scroller.set_vexpand(True)
         self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)

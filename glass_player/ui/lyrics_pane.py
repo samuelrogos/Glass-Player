@@ -17,7 +17,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 from .. import colors, lrc
 from ..engine import Engine
 from .lyrics_view import LyricsView
-from .widgets import CENTER, H, V, box, button, chip, clear, icon, label, set_icon, spinner
+from .widgets import CENTER, H, V, box, button, chip, clear, icon, label, set_icon, smooth_scroll, spinner
 
 SIZE_FACTOR = {"small": 0.86, "medium": 1.0, "large": 1.28}
 NUDGE_MS = 250
@@ -260,7 +260,7 @@ class LyricsTools(Gtk.Popover):
         self.status.set_visible(False)
         body.append(self.status)
         self.results = box(V, 2)
-        scroller = Gtk.ScrolledWindow()
+        scroller = smooth_scroll(Gtk.ScrolledWindow(), step=75.0)
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.set_min_content_height(0)
         scroller.set_max_content_height(240)

@@ -14,7 +14,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 from .. import config, localfiles, paths, spicy
 from ..engine import Engine
 from ..spotify_auth import redirect_uri
-from .widgets import CENTER, H, V, Card, Segmented, box, button, chip, glass_list, label, margins, set_chip, setting_row, switch
+from .widgets import CENTER, H, V, Card, Segmented, box, button, chip, glass_list, label, margins, set_chip, setting_row, smooth_scroll, switch
 
 DASHBOARD_URL = "https://developer.spotify.com/dashboard"
 HIDE_LABELS = {0: "Never", 2: "2 s", 3: "3 s", 5: "5 s"}
@@ -39,6 +39,7 @@ class SettingsPage(Gtk.ScrolledWindow):
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        smooth_scroll(self)
 
         content = box(V, 16)
         margins(content, top=4, end=24, bottom=34, start=14)

@@ -28,6 +28,7 @@ from .widgets import (
     icon,
     label,
     margins,
+    smooth_scroll,
     spaced,
     spinner,
 )
@@ -316,7 +317,7 @@ class SearchPage(Gtk.Box):
         # ---- scrollable content
         self.content = box(V, 18)
         margins(self.content, top=2, end=4, bottom=18, start=2)
-        self.scroller = Gtk.ScrolledWindow()
+        self.scroller = smooth_scroll(Gtk.ScrolledWindow())
         self.scroller.set_child(self.content)
         self.scroller.set_vexpand(True)
         self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -576,7 +577,7 @@ class AlbumPage(Gtk.Box):
         self.list_box.set_selection_mode(Gtk.SelectionMode.NONE)
         self.list_box.set_activate_on_single_click(False)
         self.list_box.connect("row-activated", lambda _l, r: self._play_track(getattr(r, "index", -1)))
-        self.scroller = Gtk.ScrolledWindow()
+        self.scroller = smooth_scroll(Gtk.ScrolledWindow())
         self.scroller.set_child(self.list_box)
         self.scroller.set_vexpand(True)
         self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -807,7 +808,7 @@ class ArtistPage(Gtk.Box):
         # ---- scrollable sections
         self.content = box(V, 18)
         margins(self.content, top=2, end=4, bottom=18, start=2)
-        self.scroller = Gtk.ScrolledWindow()
+        self.scroller = smooth_scroll(Gtk.ScrolledWindow())
         self.scroller.set_child(self.content)
         self.scroller.set_vexpand(True)
         self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)

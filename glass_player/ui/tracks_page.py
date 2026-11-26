@@ -18,7 +18,7 @@ from ..library import LIKED, SEARCH
 from ..spotify_api import Playlist, Track
 from . import thumbs
 from .controls import LibraryButton
-from .widgets import CENTER, END, H, START, V, EmptyState, box, button, icon, label, margins, spinner
+from .widgets import CENTER, END, H, START, V, EmptyState, box, button, icon, label, margins, smooth_scroll, spinner
 
 
 class TrackItem(GObject.Object):
@@ -314,7 +314,7 @@ class TracksPage(Gtk.Box):
         self.view.add_css_class("tracks")
         self.view.set_single_click_activate(False)
         self.view.connect("activate", self._activate)
-        self.scroller = Gtk.ScrolledWindow()
+        self.scroller = smooth_scroll(Gtk.ScrolledWindow())
         self.scroller.set_child(self.view)
         self.scroller.set_vexpand(True)
         self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)

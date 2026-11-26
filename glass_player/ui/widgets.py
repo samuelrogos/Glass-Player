@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import math
 from typing import Callable, Iterable, Optional
 
 import gi
 
 gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
 gi.require_version("Graphene", "1.0")
-from gi.repository import GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
 
 H = Gtk.Orientation.HORIZONTAL
 V = Gtk.Orientation.VERTICAL
@@ -143,6 +145,95 @@ def clear(container: Gtk.Box) -> None:
         nxt = child.get_next_sibling()
         container.remove(child)
         child = nxt
+
+
+def smooth_scroll(scroller: Gtk.ScrolledWindow, step: float = 120.0, duration: float = 0.24) -> Gtk.ScrolledWindow:
+    """Smoothly glide scrolling on `scroller` with a cubic ease-out curve (no snap, no lingering tail)."""
+    scroller.set_kinetic_scrolling(True)
+    state = {
+        "start": 0.0, "pos": 0.0, "target": 0.0, "elapsed": 0.0,
+        "tick": 0, "last": 0, "setting": False, "last_val": 0.0,
+    }
+
+    def stop() -> None:
+        if state["tick"]:
+            scroller.remove_tick_callback(state["tick"])
+            state["tick"] = 0
+            state["last"] = 0
+
+    def tick(_widget, clock) -> bool:
+        now = clock.get_frame_time()
+        dt = 1 / 60 if not state["last"] else min(0.05, (now - state["last"]) / 1_000_000.0)
+        state["last"] = now
+        vadj = scroller.get_vadjustment()
+        lo = vadj.get_lower()
+        hi = max(lo, vadj.get_upper() - vadj.get_page_size())
+        target = max(lo, min(hi, state["target"]))
+        state["target"] = target
+        state["elapsed"] = min(duration, state["elapsed"] + dt)
+        u = state["elapsed"] / duration
+        eased = 1.0 - (1.0 - u) ** 3
+        val = state["start"] + (target - state["start"]) * eased
+        state["pos"] = val
+        state["setting"] = True
+        state["last_val"] = val
+        vadj.set_value(val)
+        state["setting"] = False
+        if u >= 1.0:
+            state["tick"] = 0
+            state["last"] = 0
+            return False
+        return True
+
+    def on_scroll(ctl, _dx: float, dy: float) -> bool:
+        if dy == 0:
+            return False
+        is_surface = (
+            hasattr(ctl, "get_unit")
+            and hasattr(Gdk, "ScrollUnit")
+            and ctl.get_unit() == Gdk.ScrollUnit.SURFACE
+        )
+        vadj = scroller.get_vadjustment()
+        lo = vadj.get_lower()
+        hi = max(lo, vadj.get_upper() - vadj.get_page_size())
+        if hi <= lo:
+            return False
+        delta = dy * 2.4 if is_surface else dy * step
+        cur = vadj.get_value()
+        if not state["tick"]:
+            state["pos"] = cur
+            state["target"] = cur
+        elif (state["target"] - state["pos"]) * delta < 0:
+            state["target"] = state["pos"]
+        state["start"] = state["pos"]
+        state["target"] = max(lo, min(hi, state["target"] + delta))
+        state["elapsed"] = 0.0
+        if not state["tick"] and scroller.get_mapped():
+            state["last"] = 0
+            state["last_val"] = cur
+            state["tick"] = scroller.add_tick_callback(tick)
+        elif not scroller.get_mapped():
+            state["pos"] = state["target"]
+            state["setting"] = True
+            state["last_val"] = state["target"]
+            vadj.set_value(state["target"])
+            state["setting"] = False
+        return True
+
+    def on_value_changed(vadj) -> None:
+        if state["setting"] or not state["tick"]:
+            return
+        # Ignore small layout-estimation nudges from Gtk.ListView; only cancel on a real external jump/drag.
+        if abs(vadj.get_value() - state["last_val"]) > 30.0:
+            stop()
+
+    ctl = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL)
+    ctl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    ctl.connect("scroll", on_scroll)
+    scroller.add_controller(ctl)
+    scroller.get_vadjustment().connect("value-changed", on_value_changed)
+    scroller.connect("unmap", lambda *_: stop())
+    return scroller
 
 
 def glass_list(hoverable: bool = False) -> Gtk.ListBox:
