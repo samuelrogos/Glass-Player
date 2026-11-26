@@ -79,6 +79,8 @@ class Engine(GObject.Object):
         self._queue_gen = 0
         self._queue_skipping = False
         self._queue_poke = Debounce(700, self.refresh_queue)
+        self._last_shuffle: Optional[bool] = None
+        self._last_loop = ""
         self.mpris = Mpris(self.cfg["player"]["name"], self.cfg["player"]["any_player"])
         self.mpris.connect("changed", self._on_mpris)
         self.mpris.connect("seeked", lambda *_: self._clear_gapless_delay())
@@ -254,11 +256,17 @@ class Engine(GObject.Object):
         if new_song and track.is_local and key not in self._local_arts:
             self._find_local_art(track, key)
         self.emit("state")
+        shuffle_changed = self._last_shuffle is not None and st.shuffle != self._last_shuffle
+        loop_changed = bool(self._last_loop) and st.loop != self._last_loop
+        self._last_shuffle = st.shuffle
+        self._last_loop = st.loop
         if new_song:
             self._check_follow_up(track)
             self.emit("track")
             if self.queue_watching:
                 self._queue_poke.poke()
+        elif (shuffle_changed or loop_changed) and self.queue_watching:
+            self._queue_poke.poke()
 
     def _art_for(self, track: TrackInfo, key: str) -> str:
         """The cover to show: for a local file, what was found in its file first. Spotify has no cover for such a
@@ -632,7 +640,10 @@ class Engine(GObject.Object):
 
     def set_shuffle(self, value: bool) -> None:
         self.mpris.set_shuffle(value)
+        self._last_shuffle = value
         self.emit("state")
+        if self.queue_watching:
+            self._queue_poke.poke()
 
     # ------------------------------------------------------------------------------------- queue
     def watch_queue(self, on: bool) -> None:
@@ -674,18 +685,42 @@ class Engine(GObject.Object):
         bg(self.api.queue, done, fail)
 
     def skip_ahead(self, places: int) -> None:
-        """Play the song `places` ahead in the queue (1 is the next one). Spotify can only skip one at a time."""
+        """Play the song `places` ahead in the queue (1 is the next one).
+
+        Uses local MPRIS `Next` calls (~75 ms apart) when the desktop player is available — much faster
+        than round-tripping Spotify's Web API per skip and keeps the full playback context intact.
+        """
         places = max(1, min(int(places), 50))
         if self._queue_skipping:
             return
         self._queue_skipping = True
         self.mpris.mark_manual()
 
+        if self.mpris.state.available and self.mpris.state.can_next:
+            left = [places]
+
+            def step() -> bool:
+                if left[0] <= 0 or not self.mpris.state.available:
+                    self._queue_skipping = False
+                    self._queue_poke.poke()
+                    return GLib.SOURCE_REMOVE
+                self.mpris.next()
+                left[0] -= 1
+                if left[0] <= 0:
+                    self._queue_skipping = False
+                    self._queue_poke.poke()
+                    return GLib.SOURCE_REMOVE
+                return GLib.SOURCE_CONTINUE
+
+            if step() == GLib.SOURCE_CONTINUE:
+                GLib.timeout_add(75, step)
+            return
+
         def work() -> None:
             for n in range(places):
                 self.api.skip_next()
                 if n + 1 < places:
-                    time.sleep(0.25)
+                    time.sleep(0.05)
 
         def finish(_result=None) -> None:
             self._queue_skipping = False
